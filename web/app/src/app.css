@@ -1,0 +1,19 @@
+/* 앱 전용 공통 스타일. 색·크기는 ui-shared 토큰만 쓴다. */
+html, body, #app { height: 100%; }
+body { overflow: hidden; user-select: none; -webkit-user-select: none; }
+input, textarea, .selectable { user-select: text; -webkit-user-select: text; }
+.page { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-6) var(--sp-8); overflow: auto; height: 100%; box-sizing: border-box; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.page-head > div:first-child { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); }
+.lead { color: var(--text-muted); font-size: var(--fs-13); margin: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.card h2 { font-size: var(--fs-16); margin: 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--fs-13); }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.mono { font-family: var(--font-mono); }
+.row { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; }
+.muted { color: var(--text-muted); }
+.small { font-size: var(--fs-12); }
+.form { display: flex; flex-direction: column; gap: var(--sp-3); }

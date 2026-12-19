@@ -1,0 +1,33 @@
+[package]
+name = "engine-anyconnect"
+version.workspace = true
+edition.workspace = true
+description = "AnyConnect 호환 SSL VPN 엔진(순수 Rust): XML 로그인, CSTP 터널(TLS), DPD·keepalive, 분할 경로·DNS"
+
+[dependencies]
+platform = { path = "../platform" }
+# 패킷 머리말 해석, 연결 추적, CIDR 빼기를 표준 WireGuard 엔진과 같은 것으로 쓴다.
+engine-mesh = { path = "../engine-mesh" }
+mesh-vault = { path = "../mesh-vault" }
+ipnet.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+rand.workspace = true
+sha2.workspace = true
+roxmltree.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+httparse = "1"
+rcgen = { workspace = true, optional = true }
+
+[features]
+# 시험용 가짜 게이트웨이(`testgw`). 이 crate와 mesh-agent의 시험에서만 켠다.
+fake-gateway = ["dep:rcgen"]
+
+[dev-dependencies]
+# 자기 시험에서 가짜 게이트웨이를 쓰려고 기능을 켠다.
+engine-anyconnect = { path = ".", features = ["fake-gateway"] }

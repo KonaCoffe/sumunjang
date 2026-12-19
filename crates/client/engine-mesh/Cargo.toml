@@ -1,0 +1,21 @@
+[package]
+name = "engine-mesh"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang mesh 엔진: boringtun WireGuard 피어 관리, 패킷 필터, 목적지별 출구 경로, 중계·STUN"
+
+[dependencies]
+mesh-proto.workspace = true
+platform = { path = "../platform" }
+ipnet.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+rand.workspace = true
+boringtun = "0.7"
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+serde_json.workspace = true

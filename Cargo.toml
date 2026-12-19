@@ -1,0 +1,72 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shared/*",
+    "crates/server/*",
+    "crates/client/*",
+    "apps/*",
+]
+# 원격접속 core(crates/term)는 edition 2024와 자체 Cargo.lock을 쓰는 독립 워크스페이스다. 루트는 path 의존으로 쓴다(docs/design.md 5.1).
+# 검사: cd crates/term && cargo test --workspace
+exclude = ["crates/term"]
+# mesh-tray-agent는 Win32 앱이다. macOS/Linux에서는 --exclude mesh-tray-agent로 검사한다.
+
+[workspace.package]
+version = "0.2.2"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+# 내부 crate
+mesh-common = { path = "crates/shared/mesh-common" }
+mesh-store = { path = "crates/shared/mesh-store" }
+mesh-proto = { path = "crates/shared/mesh-proto" }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tokio-stream = "0.1"
+futures-util = "0.3"
+axum = { version = "0.7", features = ["macros", "ws"] }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+jsonwebtoken = "9.3"
+p256 = { version = "0.13", features = ["ecdsa", "pem", "jwk"] }
+rand = "0.8"
+md-5 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+dashmap = "6.1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio-postgres = { version = "0.7", features = ["with-chrono-0_4", "with-serde_json-1"] }
+mysql = { version = "25.0", default-features = false, features = ["minimal", "rustls-tls"] }
+tiberius = { version = "0.12", default-features = false, features = ["tds73", "rustls", "chrono", "bigdecimal"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+oracle = "0.6"
+thiserror = "1.0"
+anyhow = "1.0"
+argon2 = "0.5"
+hmac = "0.12"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+tower = { version = "0.5", features = ["util"] }
+rsa = { version = "0.9", features = ["sha2"] }
+rcgen = { version = "0.13", features = ["pem"] }
+roxmltree = "0.20"
+flate2 = "1"
+x509-parser = "0.18"
+ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
+redis = { version = "1.7", default-features = false, features = ["tokio-comp", "connection-manager", "tokio-rustls-comp", "tls-rustls-webpki-roots"] }
+sha1 = "0.10"
+ipnet = { version = "2.9", features = ["serde"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

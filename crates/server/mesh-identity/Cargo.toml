@@ -1,0 +1,70 @@
+[package]
+name = "mesh-identity"
+version.workspace = true
+edition.workspace = true
+
+# SSO 서버. 통합 서버(apps/sumunjang-server)는 라이브러리로 쓰고,
+# 단독으로 돌릴 때는 아래 실행 파일을 쓴다.
+[lib]
+name = "mesh_identity"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sumunjang-auth-server"
+path = "src/main.rs"
+
+[features]
+# Kerberos/SPNEGO login through the system GSSAPI (libgssapi-krb5; build needs libkrb5-dev)
+kerberos = ["dep:libgssapi"]
+# 시험 전용: 로그인 절차 없이 사용자 토큰을 발급하는 함수를 연다. 운영 빌드에서 켜지 않는다
+# (다른 crate는 dev-dependencies에서만 켠다).
+test-util = []
+
+[dependencies]
+libgssapi = { version = "0.8", optional = true }
+mesh-common.workspace = true
+mesh-store.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+futures-util.workspace = true
+tower-http.workspace = true
+redis.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+tower.workspace = true
+hmac.workspace = true
+rsa.workspace = true
+rcgen.workspace = true
+roxmltree.workspace = true
+flate2.workspace = true
+x509-parser.workspace = true
+ldap3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jsonwebtoken.workspace = true
+p256.workspace = true
+rand.workspace = true
+sha2.workspace = true
+base64.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+dashmap.workspace = true
+rusqlite.workspace = true
+tokio-postgres.workspace = true
+mysql.workspace = true
+tiberius.workspace = true
+tokio-util.workspace = true
+oracle.workspace = true
+url = "2.5"
+reqwest.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+sha1.workspace = true
+qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
+aes-gcm = "0.10"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+prometheus = { version = "0.13", default-features = false }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "hostname", "tokio1-rustls-tls"] }

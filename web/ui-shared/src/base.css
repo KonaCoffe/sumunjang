@@ -1,0 +1,42 @@
+/* 바탕 스타일: 초기화, 글자, 포커스 링, 공용 유틸리티. tokens.css 다음에 불러온다. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-14);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: var(--fs-20); font-weight: 650; }
+h2 { font-size: var(--fs-16); font-weight: 600; }
+h3 { font-size: var(--fs-14); font-weight: 600; }
+a { color: var(--accent-text); text-underline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.95em; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-muted); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+.stack { display: flex; flex-direction: column; gap: var(--sp-3); }
+.row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.spacer { flex: 1; }
+kbd {
+  font-family: var(--font-mono); font-size: var(--fs-12);
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius-s);
+  padding: 0 4px; background: var(--surface-2); color: var(--text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@sumunjang/console",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode mock",
+    "build": "vite build",
+    "build:mock": "vite build --mode mock --outDir dist-mock",
+    "preview": "vite preview --mode mock --outDir dist-mock",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": {
+    "@sumunjang/ui-shared": "*"
+  }
+}

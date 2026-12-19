@@ -1,0 +1,32 @@
+{"id":1,"method":"no.such.method"}
+{"args":["no.such.method"],"code":"unknown_method","error":"unknown method \"no.such.method\"","id":1}
+{"id":2,"method":5}
+{"args":["invalid type: integer `5`, expected a string at line 1 column 18"],"code":"bad_request","error":"bad request: invalid type: integer `5`, expected a string at line 1 column 18","id":null}
+{"id":3,"method":"tree.add","params":"oops"}
+{"args":["invalid type: string \"oops\", expected struct AddParams at line 1 column 6"],"code":"bad_params","error":"bad params: invalid type: string \"oops\", expected struct AddParams at line 1 column 6","id":3}
+{"id":4,"method":"tree.add","params":{}}
+{"error":"node is required","id":4}
+{"id":5,"method":"tree.add","params":{"node":{"kind":"session","name":"x"},"parentId":"root"}}
+{"args":["x"],"code":"session_no_conn","error":"session \"x\" has no connection","id":5}
+{"id":6,"method":"tree.add","params":{"node":{"conn":{"host":"h","protocol":"telnet"},"kind":"session","name":"x"},"parentId":"root"}}
+{"args":["unknown protocol \"telnet\" at line 1 column 48"],"code":"bad_params","error":"bad params: unknown protocol \"telnet\" at line 1 column 48","id":6}
+{"id":7,"method":"tree.add","params":{"node":{"kind":"folder","name":"x"},"parentId":"nope"}}
+{"args":["nope"],"code":"no_folder","error":"no folder with id \"nope\"","id":7}
+{"id":8,"method":"tree.add","params":{"node":{"kind":"mystery","name":"x"},"parentId":"root"}}
+{"args":["unknown kind \"mystery\" at line 1 column 25"],"code":"bad_params","error":"bad params: unknown kind \"mystery\" at line 1 column 25","id":8}
+{"id":9,"method":"tree.add","params":{"node":{"conn":{"host":"h","options":{"bogus":1},"protocol":"ssh"},"kind":"session","name":"x"},"parentId":"root"}}
+{"args":["ssh","bogus"],"code":"unknown_option","error":"ssh has no option \"bogus\"","id":9}
+{"id":10,"method":"tree.add","params":{"node":{"conn":{"host":"h","port":70000,"protocol":"ssh"},"kind":"session","name":"x"},"parentId":"root"}}
+{"args":["70000"],"code":"port_range","error":"port 70000 out of range","id":10}
+{"id":11,"method":"tree.remove","params":{"id":"nope"}}
+{"args":["nope"],"code":"no_node","error":"no node with id \"nope\"","id":11}
+{"id":12,"method":"tree.remove","params":{"id":"root"}}
+{"code":"remove_root","error":"cannot remove the root","id":12}
+{"id":13,"method":"tree.import","params":{"path":"{{TMP}}/missing.json"}}
+{"error":"{{TMP}}/missing.json: 지정된 파일을 찾을 수 없습니다. (os error 2)","id":13}
+{"id":14,"method":"local.list","params":{"path":"{{TMP}}/nope"}}
+{"error":"open {{TMP}}\\nope: 지정된 경로를 찾을 수 없습니다.","id":14}
+{"id":15,"method":"session.open","params":{"nodeId":"nope"}}
+{"args":["nope"],"code":"no_session","error":"no session with id \"nope\"","id":15}
+{"id":16,"method":"session.write","params":{"data":"aGk=","sid":"nope"}}
+{"args":["nope"],"code":"no_open_session","error":"no open session \"nope\"","id":16}

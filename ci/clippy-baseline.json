@@ -1,0 +1,5 @@
+{
+  "_설명": "clippy 경고 수 상한. ci/clippy_gate.py가 (lint, 파일, 줄, 칸, 글)로 중복을 없애고 센다. 도구 1.96.1. 줄이면 값을 낮춘다. 늘리지 않는다. docs/ci.md 참고.",
+  "root": { "macos": 38, "linux": 39 },
+  "term": { "macos": 12, "linux": 12 }
+}

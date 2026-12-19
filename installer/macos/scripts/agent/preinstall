@@ -1,0 +1,20 @@
+#!/bin/bash
+# mesh-agent 구성 요소 설치 전: 이미 등록된 데몬을 내린다(업데이트·재설치).
+# 데몬은 SIGTERM을 받으면 경로·DNS·pf 규칙을 지우고 끝난다(docs/client-agent.md 6.1).
+# 인자: $1 패키지 경로, $2 설치 위치, $3 대상 볼륨.
+
+LABEL=dev.sumunjang.agent
+
+# 부팅 볼륨이 아닌 곳에 설치할 때는 지금 돌고 있는 시스템을 건드리지 않는다.
+[ "${3:-/}" = "/" ] || exit 0
+
+if launchctl print "system/$LABEL" >/dev/null 2>&1; then
+    launchctl bootout "system/$LABEL" 2>/dev/null || true
+fi
+
+# 끝날 때까지 최대 15초 기다린다(정리 중에 실행 파일을 덮어쓰지 않게).
+for _ in $(seq 1 30); do
+    pgrep -f '^/Library/Sumunjang/mesh-agent' >/dev/null 2>&1 || break
+    sleep 0.5
+done
+exit 0

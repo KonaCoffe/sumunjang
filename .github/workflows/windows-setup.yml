@@ -1,0 +1,71 @@
+# Windows 설치 파일(Inno Setup, 서명 없음)을 만들어 아티팩트로 올린다. macOS에서는 만들 수 없다(docs/installer.md 3.2).
+# 수동 실행만 한다.
+#
+#   gh workflow run windows-setup -R <저장소> --ref main -f server_url=https://mesh.example.com
+#   gh run download <run-id> -R <저장소> -n sumunjang-windows-setup -D target/installer/windows
+name: windows-setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 앱과 agent에 넣을 게이트웨이 주소(https://)
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.96.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # wintun 0.14.1(WireGuard LLC 서명). 바꿀 때 해시도 바꾼다.
+  WINTUN_URL: https://www.wintun.net/builds/wintun-0.14.1.zip
+  WINTUN_SHA256: 07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+
+jobs:
+  build:
+    name: build (windows x64 setup)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: crates/client/engine-tailscale/helper/go.mod
+          cache-dependency-path: crates/client/engine-tailscale/helper/go.sum
+      - name: npm ci
+        working-directory: web
+        run: npm ci
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 설치 실패' } }
+      - name: wintun.dll
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:WINTUN_URL -OutFile wintun.zip
+          if ((Get-FileHash wintun.zip -Algorithm SHA256).Hash -ne $env:WINTUN_SHA256) { throw 'wintun.zip 해시가 다릅니다' }
+          Expand-Archive wintun.zip -DestinationPath "$env:RUNNER_TEMP\wintun"
+      - name: build-setup.ps1
+        shell: pwsh
+        env:
+          SERVER_URL: ${{ inputs.server_url }}
+        run: .\installer\windows\build-setup.ps1 -WintunDll "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" -ServerUrl $env:SERVER_URL
+      - name: SHA-256
+        shell: pwsh
+        run: Get-FileHash target\installer\windows\*.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sumunjang-windows-setup
+          path: target/installer/windows/*.exe
+          retention-days: 14

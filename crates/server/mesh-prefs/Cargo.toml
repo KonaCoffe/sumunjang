@@ -1,0 +1,16 @@
+[package]
+name = "mesh-prefs"
+version.workspace = true
+edition.workspace = true
+description = "사용자별 개인 설정 저장소: 앱이 개인 원격접속 연결·VPN 프로필·라우팅 규칙을 여러 기기에서 맞추게 /api/v1/me/prefs/{kind}로 준다"
+
+[dependencies]
+mesh-proto.workspace = true
+mesh-store.workspace = true
+rusqlite.workspace = true
+axum.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower.workspace = true

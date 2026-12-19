@@ -1,0 +1,1092 @@
+{
+  "files": {
+    "connections.json": {
+      "root": {
+        "children": [
+          {
+            "id": "ID1",
+            "kind": "folder",
+            "name": "prod"
+          },
+          {
+            "conn": {
+              "host": "win.lab",
+              "port": 3390,
+              "protocol": "rdp"
+            },
+            "id": "ID2",
+            "kind": "session",
+            "name": "desk"
+          },
+          {
+            "conn": {
+              "host": "10.0.0.9",
+              "protocol": "vnc",
+              "user": "nobody"
+            },
+            "id": "ID3",
+            "kind": "session",
+            "name": "vnc"
+          },
+          {
+            "conn": {
+              "host": "ftp.lab",
+              "port": 21,
+              "protocol": "ftp",
+              "user": "anon"
+            },
+            "id": "ID4",
+            "kind": "session",
+            "name": "ftpbox"
+          },
+          {
+            "conn": {
+              "host": "host",
+              "protocol": "ssh",
+              "user": "ops"
+            },
+            "id": "ID5",
+            "kind": "session",
+            "name": "b"
+          },
+          {
+            "conn": {
+              "host": "host",
+              "port": 99,
+              "protocol": "ssh"
+            },
+            "id": "ID6",
+            "kind": "session",
+            "name": "p"
+          },
+          {
+            "conn": {
+              "host": "::1",
+              "port": 2200,
+              "protocol": "ssh"
+            },
+            "id": "ID7",
+            "kind": "session",
+            "name": "v6"
+          },
+          {
+            "conn": {
+              "host": "[::1]",
+              "protocol": "ssh"
+            },
+            "id": "ID8",
+            "kind": "session",
+            "name": "v6bare"
+          },
+          {
+            "id": "ID9",
+            "kind": "folder",
+            "name": "zeta"
+          },
+          {
+            "id": "ID10",
+            "kind": "folder",
+            "name": "alpha"
+          },
+          {
+            "conn": {
+              "host": "h",
+              "protocol": "sftp",
+              "user": "dd"
+            },
+            "id": "ID11",
+            "kind": "session",
+            "name": "dashes"
+          },
+          {
+            "conn": {
+              "host": "h",
+              "protocol": "ssh"
+            },
+            "id": "ID12",
+            "kind": "session",
+            "name": "name with <angle> & amp é"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "conn": {
+                          "host": "10.0.0.5",
+                          "protocol": "ssh",
+                          "user": "ops"
+                        },
+                        "id": "ID16",
+                        "kind": "session",
+                        "name": "web"
+                      },
+                      {
+                        "conn": {
+                          "host": "files.example.com",
+                          "port": 2222,
+                          "protocol": "sftp",
+                          "user": "dev"
+                        },
+                        "id": "ID17",
+                        "kind": "session",
+                        "name": "files"
+                      }
+                    ],
+                    "id": "ID15",
+                    "kind": "folder",
+                    "name": "eu"
+                  }
+                ],
+                "id": "ID14",
+                "kind": "folder",
+                "name": "prod"
+              },
+              {
+                "conn": {
+                  "host": "win.lab",
+                  "port": 3390,
+                  "protocol": "rdp"
+                },
+                "id": "ID18",
+                "kind": "session",
+                "name": "desk"
+              },
+              {
+                "conn": {
+                  "host": "10.0.0.9",
+                  "protocol": "vnc",
+                  "user": "nobody"
+                },
+                "id": "ID19",
+                "kind": "session",
+                "name": "vnc"
+              },
+              {
+                "conn": {
+                  "host": "ftp.lab",
+                  "port": 21,
+                  "protocol": "ftp",
+                  "user": "anon"
+                },
+                "id": "ID20",
+                "kind": "session",
+                "name": "ftpbox"
+              },
+              {
+                "conn": {
+                  "host": "host",
+                  "protocol": "ssh",
+                  "user": "ops"
+                },
+                "id": "ID21",
+                "kind": "session",
+                "name": "b"
+              },
+              {
+                "conn": {
+                  "host": "host",
+                  "port": 99,
+                  "protocol": "ssh"
+                },
+                "id": "ID22",
+                "kind": "session",
+                "name": "p"
+              },
+              {
+                "conn": {
+                  "host": "::1",
+                  "port": 2200,
+                  "protocol": "ssh"
+                },
+                "id": "ID23",
+                "kind": "session",
+                "name": "v6"
+              },
+              {
+                "conn": {
+                  "host": "[::1]",
+                  "protocol": "ssh"
+                },
+                "id": "ID24",
+                "kind": "session",
+                "name": "v6bare"
+              },
+              {
+                "id": "ID25",
+                "kind": "folder",
+                "name": "zeta"
+              },
+              {
+                "id": "ID26",
+                "kind": "folder",
+                "name": "alpha"
+              },
+              {
+                "conn": {
+                  "host": "h",
+                  "protocol": "sftp",
+                  "user": "dd"
+                },
+                "id": "ID27",
+                "kind": "session",
+                "name": "dashes"
+              },
+              {
+                "conn": {
+                  "host": "h",
+                  "protocol": "ssh"
+                },
+                "id": "ID28",
+                "kind": "session",
+                "name": "name with <angle> & amp é"
+              }
+            ],
+            "id": "ID13",
+            "kind": "folder",
+            "name": "Imported"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "conn": {
+                          "host": "10.0.0.5",
+                          "protocol": "ssh",
+                          "user": "ops"
+                        },
+                        "id": "ID32",
+                        "kind": "session",
+                        "name": "web"
+                      },
+                      {
+                        "conn": {
+                          "host": "files.example.com",
+                          "port": 2222,
+                          "protocol": "sftp",
+                          "user": "dev"
+                        },
+                        "id": "ID33",
+                        "kind": "session",
+                        "name": "files"
+                      }
+                    ],
+                    "id": "ID31",
+                    "kind": "folder",
+                    "name": "eu"
+                  }
+                ],
+                "id": "ID30",
+                "kind": "folder",
+                "name": "prod"
+              },
+              {
+                "conn": {
+                  "host": "win.lab",
+                  "port": 3390,
+                  "protocol": "rdp"
+                },
+                "id": "ID34",
+                "kind": "session",
+                "name": "desk"
+              },
+              {
+                "conn": {
+                  "host": "10.0.0.9",
+                  "protocol": "vnc",
+                  "user": "nobody"
+                },
+                "id": "ID35",
+                "kind": "session",
+                "name": "vnc"
+              },
+              {
+                "conn": {
+                  "host": "ftp.lab",
+                  "port": 21,
+                  "protocol": "ftp",
+                  "user": "anon"
+                },
+                "id": "ID36",
+                "kind": "session",
+                "name": "ftpbox"
+              },
+              {
+                "conn": {
+                  "host": "host",
+                  "protocol": "ssh",
+                  "user": "ops"
+                },
+                "id": "ID37",
+                "kind": "session",
+                "name": "b"
+              },
+              {
+                "conn": {
+                  "host": "host",
+                  "port": 99,
+                  "protocol": "ssh"
+                },
+                "id": "ID38",
+                "kind": "session",
+                "name": "p"
+              },
+              {
+                "conn": {
+                  "host": "::1",
+                  "port": 2200,
+                  "protocol": "ssh"
+                },
+                "id": "ID39",
+                "kind": "session",
+                "name": "v6"
+              },
+              {
+                "conn": {
+                  "host": "[::1]",
+                  "protocol": "ssh"
+                },
+                "id": "ID40",
+                "kind": "session",
+                "name": "v6bare"
+              },
+              {
+                "id": "ID41",
+                "kind": "folder",
+                "name": "zeta"
+              },
+              {
+                "id": "ID42",
+                "kind": "folder",
+                "name": "alpha"
+              },
+              {
+                "conn": {
+                  "host": "h",
+                  "protocol": "sftp",
+                  "user": "dd"
+                },
+                "id": "ID43",
+                "kind": "session",
+                "name": "dashes"
+              },
+              {
+                "conn": {
+                  "host": "h",
+                  "protocol": "ssh"
+                },
+                "id": "ID44",
+                "kind": "session",
+                "name": "name with <angle> & amp é"
+              }
+            ],
+            "id": "ID29",
+            "kind": "folder",
+            "name": "copy"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "color": "#00AA55",
+                    "conn": {
+                      "host": "10.0.0.5",
+                      "keyFile": "C:\\keys\\id_ed25519",
+                      "options": {
+                        "colorScheme": "dracula",
+                        "compression": true,
+                        "cursorBlink": false,
+                        "fontFamily": "Fira <Code>",
+                        "fontSize": 16,
+                        "forwards": "L:8080:h:80\nR:9000:h:80",
+                        "hostKeyCheck": "strict",
+                        "jumpHost": "a@b:22",
+                        "keepAlive": 5,
+                        "termType": "vt100"
+                      },
+                      "port": 2222,
+                      "protocol": "ssh",
+                      "user": "ops"
+                    },
+                    "id": "ID47",
+                    "kind": "session",
+                    "name": "web",
+                    "note": "sep para  ctrl\u0001\b\f end"
+                  },
+                  {
+                    "conn": {
+                      "host": "files.example.com",
+                      "options": {
+                        "initialRemoteDir": "/srv/data",
+                        "showHidden": false
+                      },
+                      "protocol": "sftp",
+                      "user": "dev"
+                    },
+                    "id": "ID48",
+                    "kind": "session",
+                    "name": "files"
+                  }
+                ],
+                "color": "#FF8800",
+                "id": "ID46",
+                "kind": "folder",
+                "name": "prod <eu> & co",
+                "note": "line1\nline2\t\"quoted\" back\\slash <b>&amp;</b>"
+              },
+              {
+                "children": [
+                  {
+                    "conn": {
+                      "host": "win.lab",
+                      "options": {
+                        "audio": "off",
+                        "colorDepth": "24",
+                        "domain": "LAB",
+                        "gateway": "gw.lab",
+                        "height": 720,
+                        "screen": "custom",
+                        "width": 1280
+                      },
+                      "protocol": "rdp",
+                      "user": "admin"
+                    },
+                    "id": "ID50",
+                    "kind": "session",
+                    "name": "desk"
+                  },
+                  {
+                    "conn": {
+                      "host": "192.168.1.9",
+                      "options": {
+                        "quality": "best",
+                        "scale": 150,
+                        "viewerPath": "C:\\Program Files\\TightVNC\\tvnviewer.exe"
+                      },
+                      "protocol": "vnc"
+                    },
+                    "id": "ID51",
+                    "kind": "session",
+                    "name": "vnc"
+                  },
+                  {
+                    "conn": {
+                      "host": "ftp.lab",
+                      "options": {
+                        "insecureSkipVerify": true,
+                        "tls": "explicit"
+                      },
+                      "protocol": "ftp",
+                      "user": "anon"
+                    },
+                    "id": "ID52",
+                    "kind": "session",
+                    "name": "ftp"
+                  }
+                ],
+                "id": "ID49",
+                "kind": "folder",
+                "name": "lab éè 日本語 😀"
+              },
+              {
+                "conn": {
+                  "host": "h",
+                  "protocol": "ssh"
+                },
+                "id": "ID53",
+                "kind": "session",
+                "name": "plain"
+              }
+            ],
+            "id": "ID45",
+            "kind": "folder",
+            "name": "from file"
+          }
+        ],
+        "id": "root",
+        "kind": "folder",
+        "name": "Connections"
+      },
+      "version": 1
+    },
+    "ex.json": {
+      "root": {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "conn": {
+                      "host": "10.0.0.5",
+                      "protocol": "ssh",
+                      "user": "ops"
+                    },
+                    "id": "ID3",
+                    "kind": "session",
+                    "name": "web"
+                  },
+                  {
+                    "conn": {
+                      "host": "files.example.com",
+                      "port": 2222,
+                      "protocol": "sftp",
+                      "user": "dev"
+                    },
+                    "id": "ID4",
+                    "kind": "session",
+                    "name": "files"
+                  }
+                ],
+                "id": "ID2",
+                "kind": "folder",
+                "name": "eu"
+              }
+            ],
+            "id": "ID1",
+            "kind": "folder",
+            "name": "prod"
+          },
+          {
+            "conn": {
+              "host": "win.lab",
+              "port": 3390,
+              "protocol": "rdp"
+            },
+            "id": "ID5",
+            "kind": "session",
+            "name": "desk"
+          },
+          {
+            "conn": {
+              "host": "10.0.0.9",
+              "protocol": "vnc",
+              "user": "nobody"
+            },
+            "id": "ID6",
+            "kind": "session",
+            "name": "vnc"
+          },
+          {
+            "conn": {
+              "host": "ftp.lab",
+              "port": 21,
+              "protocol": "ftp",
+              "user": "anon"
+            },
+            "id": "ID7",
+            "kind": "session",
+            "name": "ftpbox"
+          },
+          {
+            "conn": {
+              "host": "host",
+              "protocol": "ssh",
+              "user": "ops"
+            },
+            "id": "ID8",
+            "kind": "session",
+            "name": "b"
+          },
+          {
+            "conn": {
+              "host": "host",
+              "port": 99,
+              "protocol": "ssh"
+            },
+            "id": "ID9",
+            "kind": "session",
+            "name": "p"
+          },
+          {
+            "conn": {
+              "host": "::1",
+              "port": 2200,
+              "protocol": "ssh"
+            },
+            "id": "ID10",
+            "kind": "session",
+            "name": "v6"
+          },
+          {
+            "conn": {
+              "host": "[::1]",
+              "protocol": "ssh"
+            },
+            "id": "ID11",
+            "kind": "session",
+            "name": "v6bare"
+          },
+          {
+            "id": "ID12",
+            "kind": "folder",
+            "name": "zeta"
+          },
+          {
+            "id": "ID13",
+            "kind": "folder",
+            "name": "alpha"
+          },
+          {
+            "conn": {
+              "host": "h",
+              "protocol": "sftp",
+              "user": "dd"
+            },
+            "id": "ID14",
+            "kind": "session",
+            "name": "dashes"
+          },
+          {
+            "conn": {
+              "host": "h",
+              "protocol": "ssh"
+            },
+            "id": "ID15",
+            "kind": "session",
+            "name": "name with <angle> & amp é"
+          }
+        ],
+        "id": "root",
+        "kind": "folder",
+        "name": "Connections"
+      },
+      "version": 1
+    }
+  },
+  "steps": [
+    {
+      "args": [
+        "list"
+      ],
+      "code": 0,
+      "stdout": "root             Connections/\n"
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        "prod"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        "-parent",
+        "$1",
+        "eu"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-parent",
+        "$2",
+        "web",
+        "ops@10.0.0.5"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-parent",
+        "$2",
+        "-protocol",
+        "sftp",
+        "-user",
+        "dev",
+        "files",
+        "files.example.com:2222"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-protocol",
+        "rdp",
+        "-port",
+        "3390",
+        "desk",
+        "win.lab"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-protocol",
+        "vnc",
+        "-user",
+        "nobody",
+        "vnc",
+        "10.0.0.9"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-protocol",
+        "ftp",
+        "ftpbox",
+        "anon@ftp.lab:21"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-user",
+        "a",
+        "b",
+        "ops@host"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-port",
+        "1234",
+        "p",
+        "host:99"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "v6",
+        "[::1]:2200"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "v6bare",
+        "[::1]"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        "zeta"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        "alpha"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "-parent",
+        "root",
+        "-protocol=sftp",
+        "--user=dd",
+        "dashes",
+        "h"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "add",
+        "name with <angle> & amp é",
+        "h"
+      ],
+      "code": 0,
+      "stdout": "ID1\n"
+    },
+    {
+      "args": [
+        "list"
+      ],
+      "code": 0,
+      "stdout": "root             Connections/\nID1   alpha/\nID2   prod/\nID3     eu/\nID4       files  sftp://dev@files.example.com:2222\nID5       web  ssh://ops@10.0.0.5:22\nID6   zeta/\nID7   b  ssh://ops@host:22\nID8   dashes  sftp://dd@h:22\nID9   desk  rdp://win.lab:3390\nID10   ftpbox  ftp://anon@ftp.lab:21\nID11   name with <angle> & amp é  ssh://h:22\nID12   p  ssh://host:99\nID13   v6  ssh://::1:2200\nID14   v6bare  ssh://[::1]:22\nID15   vnc  vnc://nobody@10.0.0.9:5900\n"
+    },
+    {
+      "args": [
+        "add",
+        "-protocol",
+        "telnet",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "x"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        "a",
+        "b"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "x",
+        "host:abc"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "x",
+        "host:"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-parent",
+        "nope",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-parent",
+        "$3",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "x",
+        "ops@"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-port",
+        "70000",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-port",
+        "-1",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-folder",
+        ""
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add",
+        "-nosuchflag",
+        "x",
+        "h"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "add"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "rm",
+        "root"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "rm",
+        "nope"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "rm"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "rm",
+        "a",
+        "b"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "export",
+        "{dir}/ex.json"
+      ],
+      "code": 0,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "export"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "import",
+        "{dir}/ex.json"
+      ],
+      "code": 0,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "import",
+        "{dir}/ex.json",
+        "copy"
+      ],
+      "code": 0,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "import",
+        "{fixture}",
+        "from file"
+      ],
+      "code": 0,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "import",
+        "{dir}/missing.json"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "import"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "list",
+        "ignored",
+        "args"
+      ],
+      "code": 0,
+      "stdout": "root             Connections/\nID1   Imported/\nID2     alpha/\nID3     prod/\nID4       eu/\nID5         files  sftp://dev@files.example.com:2222\nID6         web  ssh://ops@10.0.0.5:22\nID7     zeta/\nID8     b  ssh://ops@host:22\nID9     dashes  sftp://dd@h:22\nID10     desk  rdp://win.lab:3390\nID11     ftpbox  ftp://anon@ftp.lab:21\nID12     name with <angle> & amp é  ssh://h:22\nID13     p  ssh://host:99\nID14     v6  ssh://::1:2200\nID15     v6bare  ssh://[::1]:22\nID16     vnc  vnc://nobody@10.0.0.9:5900\nID17   alpha/\nID18   copy/\nID19     alpha/\nID20     prod/\nID21       eu/\nID22         files  sftp://dev@files.example.com:2222\nID23         web  ssh://ops@10.0.0.5:22\nID24     zeta/\nID25     b  ssh://ops@host:22\nID26     dashes  sftp://dd@h:22\nID27     desk  rdp://win.lab:3390\nID28     ftpbox  ftp://anon@ftp.lab:21\nID29     name with <angle> & amp é  ssh://h:22\nID30     p  ssh://host:99\nID31     v6  ssh://::1:2200\nID32     v6bare  ssh://[::1]:22\nID33     vnc  vnc://nobody@10.0.0.9:5900\nID34   from file/\nID35     lab éè 日本語 😀/\nID36       desk  rdp://admin@win.lab:3389\nID37       ftp  ftp://anon@ftp.lab:21\nID38       vnc  vnc://192.168.1.9:5900\nID39     prod <eu> & co/\nID40       files  sftp://dev@files.example.com:22\nID41       web  ssh://ops@10.0.0.5:2222\nID42     plain  ssh://h:22\nID43   prod/\nID44     eu/\nID45       files  sftp://dev@files.example.com:2222\nID46       web  ssh://ops@10.0.0.5:22\nID47   zeta/\nID48   b  ssh://ops@host:22\nID49   dashes  sftp://dd@h:22\nID50   desk  rdp://win.lab:3390\nID51   ftpbox  ftp://anon@ftp.lab:21\nID52   name with <angle> & amp é  ssh://h:22\nID53   p  ssh://host:99\nID54   v6  ssh://::1:2200\nID55   v6bare  ssh://[::1]:22\nID56   vnc  vnc://nobody@10.0.0.9:5900\n"
+    },
+    {
+      "args": [
+        "rm",
+        "$2"
+      ],
+      "code": 0,
+      "stdout": ""
+    },
+    {
+      "args": [
+        "list"
+      ],
+      "code": 0,
+      "stdout": "root             Connections/\nID1   Imported/\nID2     alpha/\nID3     prod/\nID4       eu/\nID5         files  sftp://dev@files.example.com:2222\nID6         web  ssh://ops@10.0.0.5:22\nID7     zeta/\nID8     b  ssh://ops@host:22\nID9     dashes  sftp://dd@h:22\nID10     desk  rdp://win.lab:3390\nID11     ftpbox  ftp://anon@ftp.lab:21\nID12     name with <angle> & amp é  ssh://h:22\nID13     p  ssh://host:99\nID14     v6  ssh://::1:2200\nID15     v6bare  ssh://[::1]:22\nID16     vnc  vnc://nobody@10.0.0.9:5900\nID17   alpha/\nID18   copy/\nID19     alpha/\nID20     prod/\nID21       eu/\nID22         files  sftp://dev@files.example.com:2222\nID23         web  ssh://ops@10.0.0.5:22\nID24     zeta/\nID25     b  ssh://ops@host:22\nID26     dashes  sftp://dd@h:22\nID27     desk  rdp://win.lab:3390\nID28     ftpbox  ftp://anon@ftp.lab:21\nID29     name with <angle> & amp é  ssh://h:22\nID30     p  ssh://host:99\nID31     v6  ssh://::1:2200\nID32     v6bare  ssh://[::1]:22\nID33     vnc  vnc://nobody@10.0.0.9:5900\nID34   from file/\nID35     lab éè 日本語 😀/\nID36       desk  rdp://admin@win.lab:3389\nID37       ftp  ftp://anon@ftp.lab:21\nID38       vnc  vnc://192.168.1.9:5900\nID39     prod <eu> & co/\nID40       files  sftp://dev@files.example.com:22\nID41       web  ssh://ops@10.0.0.5:2222\nID42     plain  ssh://h:22\nID43   prod/\nID44   zeta/\nID45   b  ssh://ops@host:22\nID46   dashes  sftp://dd@h:22\nID47   desk  rdp://win.lab:3390\nID48   ftpbox  ftp://anon@ftp.lab:21\nID49   name with <angle> & amp é  ssh://h:22\nID50   p  ssh://host:99\nID51   v6  ssh://::1:2200\nID52   v6bare  ssh://[::1]:22\nID53   vnc  vnc://nobody@10.0.0.9:5900\n"
+    },
+    {
+      "args": [
+        "bogus"
+      ],
+      "code": 1,
+      "stdout": ""
+    },
+    {
+      "args": [],
+      "code": 1,
+      "stdout": ""
+    }
+  ]
+}

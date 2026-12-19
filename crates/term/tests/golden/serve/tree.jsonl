@@ -1,0 +1,20 @@
+{"id":1,"method":"tree.get"}
+{"id":1,"result":{"id":"root","kind":"folder","name":"Connections"}}
+{"id":2,"method":"tree.add","params":{"node":{"color":"#112233","kind":"folder","name":"Ops","note":"prod boxes"},"parentId":"root"}}
+{"id":2,"result":{"color":"#112233","id":"{{ID:2}}","kind":"folder","name":"Ops","note":"prod boxes"}}
+{"id":3,"method":"tree.add","params":{"node":{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"kind":"session","name":"web"},"parentId":"{{ID:2}}"}}
+{"id":3,"result":{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:3}}","kind":"session","name":"web"}}
+{"id":4,"method":"tree.get"}
+{"id":4,"result":{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:3}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID:2}}","kind":"folder","name":"Ops","note":"prod boxes"}],"id":"root","kind":"folder","name":"Connections"}}
+{"id":5,"method":"tree.export","params":{"path":"{{TMP}}/out.json"}}
+{"id":5,"result":{}}
+{"id":6,"method":"tree.import","params":{"folder":"Imp","path":"{{TMP}}/out.json"}}
+{"id":6,"result":{}}
+{"id":7,"method":"tree.import","params":{"path":"{{TMP}}/out.json"}}
+{"id":7,"result":{}}
+{"id":8,"method":"tree.get"}
+{"id":8,"result":{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:3}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID:2}}","kind":"folder","name":"Ops","note":"prod boxes"},{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID}}","kind":"folder","name":"Ops","note":"prod boxes"}],"id":"{{ID}}","kind":"folder","name":"Imp"},{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID}}","kind":"folder","name":"Ops","note":"prod boxes"}],"id":"{{ID}}","kind":"folder","name":"Imported"}],"id":"root","kind":"folder","name":"Connections"}}
+{"id":9,"method":"tree.remove","params":{"id":"{{ID:3}}"}}
+{"id":9,"result":{}}
+{"id":10,"method":"tree.get"}
+{"id":10,"result":{"children":[{"color":"#112233","id":"{{ID:2}}","kind":"folder","name":"Ops","note":"prod boxes"},{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID}}","kind":"folder","name":"Ops","note":"prod boxes"}],"id":"{{ID}}","kind":"folder","name":"Imp"},{"children":[{"children":[{"conn":{"host":"example.com","keyFile":"~/.ssh/id_ed25519","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID}}","kind":"session","name":"web"}],"color":"#112233","id":"{{ID}}","kind":"folder","name":"Ops","note":"prod boxes"}],"id":"{{ID}}","kind":"folder","name":"Imported"}],"id":"root","kind":"folder","name":"Connections"}}

@@ -1,0 +1,34 @@
+{
+  "name": "sumunjang-web",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "ui-shared",
+    "console",
+    "app"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w console",
+    "dev:mock": "npm run dev -w console",
+    "build": "npm run build -w console && npm run build -w app && node scripts/size.mjs",
+    "build:mock": "npm run build:mock -w console",
+    "preview": "npm run preview -w console",
+    "check": "npm run check -w ui-shared && npm run check -w console && npm run check -w app",
+    "test": "vitest run",
+    "size": "node scripts/size.mjs",
+    "dev:app": "npm run dev -w app",
+    "tauri": "npm run tauri -w app --"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@testing-library/svelte": "^5.4.2",
+    "@tsconfig/svelte": "^5.0.9",
+    "@types/node": "^24.19.4",
+    "jsdom": "^28.1.0",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

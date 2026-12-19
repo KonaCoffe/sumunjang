@@ -1,0 +1,17 @@
+[Unit]
+Description=sumunjang daily backup (SQLite snapshot, keys, config)
+After=sumunjang-server.service
+
+[Service]
+Type=oneshot
+# 서버와 같은 사용자로 읽는다. 결과는 0600.
+User=sumunjang
+Group=sumunjang
+UMask=0077
+ExecStart=/usr/local/lib/sumunjang/backup.sh --data-dir /var/lib/sumunjang --config /etc/sumunjang/mesh-server.json --out-dir /var/backups/sumunjang --keep 14
+ProtectSystem=strict
+# WAL DB를 읽으려면 -shm 파일에 쓸 수 있어야 한다.
+ReadWritePaths=/var/backups/sumunjang /var/lib/sumunjang
+ReadOnlyPaths=/etc/sumunjang
+PrivateTmp=true
+NoNewPrivileges=true

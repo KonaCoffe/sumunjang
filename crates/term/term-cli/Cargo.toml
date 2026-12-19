@@ -1,0 +1,92 @@
+[package]
+name = "term-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "term-cli"
+path = "src/main.rs"
+
+[[test]]
+name = "cli"
+path = "../tests/cli.rs"
+
+[[test]]
+name = "service"
+path = "../tests/service.rs"
+
+[[test]]
+name = "agent"
+path = "../tests/agent.rs"
+
+[[test]]
+name = "serve"
+path = "../tests/serve.rs"
+
+[dependencies]
+term-fsops.workspace = true
+term-model.workspace = true
+term-proto-rdp.workspace = true
+term-proto-ftp.workspace = true
+term-proto-sftp.workspace = true
+term-proto-ssh.workspace = true
+term-proto-remote.workspace = true
+term-proto-vnc.workspace = true
+term-remote.workspace = true
+term-serve.workspace = true
+term-session.workspace = true
+term-sshd.workspace = true
+term-store.workspace = true
+tokio = { workspace = true, features = ["net"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.29"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[[test]]
+name = "ssh"
+path = "../tests/ssh.rs"
+
+[[test]]
+name = "sftp"
+path = "../tests/sftp.rs"
+
+[[test]]
+name = "options"
+path = "../tests/options.rs"
+
+[[test]]
+name = "ssh_options"
+path = "../tests/ssh_options.rs"
+
+[[test]]
+name = "replay"
+path = "../tests/replay.rs"
+
+[[test]]
+name = "ftp_serve"
+path = "../tests/ftp_serve.rs"
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile = "3"
+data-encoding = "2"
+ed25519-dalek = "3"
+tokio = { workspace = true, features = ["net"] }
+futures-util = { version = "0.3", default-features = false }
+russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }

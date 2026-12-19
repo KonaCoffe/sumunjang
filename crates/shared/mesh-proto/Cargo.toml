@@ -1,0 +1,12 @@
+[package]
+name = "mesh-proto"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang 서버와 클라이언트가 함께 쓰는 계약: 제어 평면 메시지, 정책 결과, 중계 프레임"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+ipnet.workspace = true
+thiserror.workspace = true

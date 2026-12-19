@@ -1,0 +1,14 @@
+/target/
+**/*.rs.bk
+*.pdb
+*.log
+*.pid
+.DS_Store
+node_modules/
+dist/
+/data/
+/logs/
+/run/
+.env
+dist-mock/
+*.tsbuildinfo

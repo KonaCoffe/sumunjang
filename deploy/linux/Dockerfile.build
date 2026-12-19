@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+# sumunjang-server Linux x86_64 바이너리를 만든다(웹 콘솔 내장). 웹 콘솔 빌드와 Rust 빌드 두 단계다.
+# 게이트웨이(메모리 1GB)에서는 빌드하지 않는다. 개발 PC나 CI에서 만들어 바이너리만 옮긴다.
+#
+#   docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build \
+#     --target export --output type=local,dest=dist .
+#   → dist/sumunjang-server
+#
+# glibc 호환: bookworm(glibc 2.36)에서 빌드해 Ubuntu 24.04 이상, Debian 12 이상, Oracle Linux 10·Rocky 10에서 돈다.
+# 대상 서버에서 `ldd --version`으로 2.36 이상인지 확인한다. bullseye는 지원이 끝나 보안 저장소 패키지가 404를 낸다(2026-12 확인).
+
+# ── 1단계: 웹 콘솔(Svelte) ──
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+COPY web/ui-shared/package.json ui-shared/
+COPY web/console/package.json console/
+COPY web/app/package.json app/
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build -w console && npm run check -w console
+
+# ── 2단계: Rust 서버 ──
+FROM rust:1-bookworm AS rust
+RUN apt-get update && apt-get install -y --no-install-recommends clang cmake pkg-config perl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+COPY --from=web /src/web/console/dist /src/web/console/dist
+RUN cargo build --release --locked -p sumunjang-server \
+    && ./target/release/sumunjang-server --version \
+    && cp target/release/sumunjang-server /sumunjang-server
+
+# ── 내보내기: 바이너리 하나만 ──
+FROM scratch AS export
+COPY --from=rust /sumunjang-server /sumunjang-server

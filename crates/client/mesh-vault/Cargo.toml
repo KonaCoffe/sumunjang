@@ -1,0 +1,19 @@
+[package]
+name = "mesh-vault"
+version.workspace = true
+edition.workspace = true
+description = "사용자 SSO 금고: macOS Keychain, Windows DPAPI. 평문 저장 없음"
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
+[dev-dependencies]
+tempfile = "3"

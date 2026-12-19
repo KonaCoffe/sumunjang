@@ -1,0 +1,134 @@
+<script lang="ts">
+  // 첫 실행: 로그인 하나. 게이트웨이 주소는 빌드에 들어 있어 입력하지 않는다.
+  // 브라우저 SSO(PKCE)로 로그인하면 컴퓨터 이름으로 만든 기기 이름으로 바로 등록한다.
+  // 그 이름을 쓸 수 없을 때(이름 규칙·중복 등)만 기기 이름을 묻는다.
+  // again: 첫 실행을 마친 뒤 agent가 등록을 잃은 때(재설치로 기기 키를 잃음 등). 앱 로그인이 살아 있으면 바로 다시 등록한다.
+  import { Banner, Button, Icon, TextInput, t } from '@sumunjang/ui-shared';
+  import { onMount } from 'svelte';
+  import { api, errText } from '../lib/api';
+  import { app, reloadInfo, watchStatus } from '../lib/app.svelte';
+  import { deviceNameProblem, isNeedLogin } from '../lib/logic';
+
+  let { again = false }: { again?: boolean } = $props();
+
+  type Step = 'login' | 'registering' | 'device';
+  const info = $derived(app.info!);
+  const noServer = $derived(!info.settings.server_url);
+
+  let step = $state<Step>('login');
+  let device = $state(app.info?.settings.device_name || app.info?.device_name_suggestion || '');
+  let busy = $state(false);
+  let waiting = $state(false);
+  let error = $state('');
+
+  const deviceProblem = $derived(deviceNameProblem(device));
+
+  // 이미 로그인한 채로 첫 실행을 못 마쳤으면(앱을 껐다 켬) 등록부터 이어간다.
+  onMount(() => {
+    if (app.info?.signed_in && app.info.settings.server_url) void register();
+  });
+
+  async function login() {
+    waiting = true;
+    error = '';
+    try {
+      await api.ssoLogin();
+      await reloadInfo();
+    } catch (err) {
+      error = errText(err);
+      return;
+    } finally {
+      waiting = false;
+    }
+    await register();
+  }
+
+  async function cancelLogin() {
+    await api.ssoCancel();
+  }
+
+  /** 제안 이름이 규칙에 맞으면 묻지 않고 등록한다. 실패하면 기기 이름 단계로. */
+  async function register(name = device.trim().toLowerCase()) {
+    if (deviceNameProblem(name)) { step = 'device'; return; }
+    step = 'registering';
+    busy = true;
+    error = '';
+    try {
+      await api.registerDevice(name);
+      await reloadInfo();
+      await watchStatus();
+      app.view = 'home';
+    } catch (err) {
+      error = errText(err);
+      // 앱 로그인이 만료됐으면 기기 이름이 아니라 로그인을 다시 묻는다.
+      step = isNeedLogin(error) ? 'login' : 'device';
+    } finally {
+      busy = false;
+    }
+  }
+
+  function submitDevice(e: SubmitEvent) {
+    e.preventDefault();
+    if (!deviceProblem) void register();
+  }
+</script>
+
+<div class="wrap">
+  <section class="box" aria-labelledby="onb-title">
+    <div class="logo"><Icon name="logo" size={36} /></div>
+    <h1 id="onb-title">{t('onb.title')}</h1>
+
+    {#if again && step === 'login'}
+      <Banner kind="warn">{t('onb.again')}</Banner>
+    {/if}
+    {#if info.vault_error}
+      <Banner kind="warn">{t('onb.vaultError', { error: info.vault_error })}</Banner>
+    {/if}
+
+    {#if noServer}
+      <Banner kind="danger">{t('onb.noServer')}</Banner>
+    {:else if step === 'login'}
+      <div class="form">
+        <p class="lead">{t('onb.login.lead')}</p>
+        <p class="server mono selectable">{info.settings.server_url}</p>
+        {#if waiting}
+          <Banner kind="info">{t('onb.login.waiting')}</Banner>
+        {/if}
+        {#if error}<Banner kind="danger">{error}</Banner>{/if}
+        <div class="row end">
+          {#if waiting}
+            <Button onclick={cancelLogin}>{t('common.cancel')}</Button>
+          {/if}
+          <Button variant="primary" icon="external" loading={waiting} onclick={login}>
+            {error ? t('common.retry') : t('onb.login.button')}
+          </Button>
+        </div>
+      </div>
+    {:else if step === 'registering'}
+      <p class="lead" role="status">{t('onb.registering', { device })}</p>
+    {:else}
+      <form class="form" onsubmit={submitDevice}>
+        <p class="lead">{t('onb.device.lead', { user: info.user })}</p>
+        {#if error}<Banner kind="danger">{error}</Banner>{/if}
+        <TextInput
+          label={t('onb.device.label')}
+          bind:value={device}
+          mono
+          spellcheck={false}
+          hint={t('onb.device.hint')}
+          error={device && deviceProblem ? t(deviceProblem) : undefined}
+        />
+        <div class="row end"><Button variant="primary" type="submit" loading={busy} disabled={!!deviceProblem}>{t('onb.device.button')}</Button></div>
+      </form>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .wrap { height: 100%; display: grid; place-items: center; overflow: auto; padding: var(--sp-8); box-sizing: border-box; }
+  .box { width: min(460px, 100%); display: flex; flex-direction: column; gap: var(--sp-4); }
+  .logo { color: var(--accent); }
+  h1 { font-size: var(--fs-24); margin: 0; }
+  .server { margin: 0; font-size: var(--fs-13); color: var(--text-muted); }
+  .end { justify-content: flex-end; }
+</style>

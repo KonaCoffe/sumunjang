@@ -1,0 +1,122 @@
+/* sumunjang 디자인 토큰 (docs/frontend-design.md 2장).
+ * 기본은 OS 설정(prefers-color-scheme)을 따른다.
+ * <html data-theme="light|dark">로 강제할 수 있다(설정의 라이트·다크·자동).
+ * 컴포넌트에는 색·크기 값을 직접 쓰지 않고 이 변수만 쓴다. */
+
+:root {
+  color-scheme: light;
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-2: #F0F2F5;
+  --border: #DDE1E7;
+  --text: #1B1F27;
+  --text-muted: #5B6472;
+  --accent: #2F6FEB;
+  --ok: #1F8A4C;
+  --warn: #9A5C00;
+  --danger: #C8362E;
+  --relay: #7A4FD0;
+  --locked: #5B6472;
+
+  /* 강조 색 위의 글자, 강조 색 옅은 바탕(선택 행 등). 2장 색에서 파생 */
+  --on-accent: #FFFFFF;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
+  --ok-soft: color-mix(in srgb, var(--ok) 10%, transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+
+  /* 입력칸 등 조작 요소의 경계선. --border는 1.3:1이라 WCAG 1.4.11(3:1)에 못 미친다. */
+  --control-border: color-mix(in srgb, var(--text-muted) 75%, var(--border));
+
+  /* 글자로 쓰는 상태 색. 2장 색을 그대로 글자에 쓰면 일부 바탕(--bg, --surface-2, *-soft)에서
+   * 4.5:1에 못 미쳐, 검정 쪽으로 조금 섞어 맞춘다(아이콘·테두리는 3:1이면 되므로 원래 색). */
+  --accent-text: color-mix(in srgb, var(--accent) 85%, #000);
+  --ok-text: color-mix(in srgb, var(--ok) 80%, #000);
+  --warn-text: color-mix(in srgb, var(--warn) 90%, #000);
+  --danger-text: color-mix(in srgb, var(--danger) 90%, #000);
+  --relay-text: color-mix(in srgb, var(--relay) 90%, #000);
+
+  --font-ui: "Segoe UI Variable", "Segoe UI", -apple-system, "SF Pro Text", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", monospace;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --lh-body: 1.5;
+  --lh-table: 1.35;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 0.22);
+
+  --row-h: 36px;
+  --control-h: 32px;
+  --dur: 150ms;
+}
+
+[data-density="compact"] { --row-h: 32px; --control-h: 30px; }
+[data-density="comfortable"] { --row-h: 40px; --control-h: 36px; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #16181D;
+    --surface: #1E2128;
+    --surface-2: #262A33;
+    --border: #343944;
+    --text: #E7EAF0;
+    --text-muted: #9AA3B2;
+    --accent: #5B8DEF;
+    --ok: #3FB673;
+    --warn: #E0A030;
+    --danger: #EF6A60;
+    --relay: #A685F0;
+    --locked: #9AA3B2;
+    --on-accent: #0E1116;
+    --accent-text: color-mix(in srgb, var(--accent) 85%, #fff);
+    --ok-text: var(--ok);
+    --warn-text: var(--warn);
+    --danger-text: color-mix(in srgb, var(--danger) 85%, #fff);
+    --relay-text: color-mix(in srgb, var(--relay) 90%, #fff);
+    --shadow-1: 0 2px 8px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 12px 32px rgb(0 0 0 / 0.55);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #16181D;
+  --surface: #1E2128;
+  --surface-2: #262A33;
+  --border: #343944;
+  --text: #E7EAF0;
+  --text-muted: #9AA3B2;
+  --accent: #5B8DEF;
+  --ok: #3FB673;
+  --warn: #E0A030;
+  --danger: #EF6A60;
+  --relay: #A685F0;
+  --locked: #9AA3B2;
+  --on-accent: #0E1116;
+  --accent-text: color-mix(in srgb, var(--accent) 85%, #fff);
+  --ok-text: var(--ok);
+  --warn-text: var(--warn);
+  --danger-text: color-mix(in srgb, var(--danger) 85%, #fff);
+  --relay-text: color-mix(in srgb, var(--relay) 90%, #fff);
+  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0ms; }
+}

@@ -1,0 +1,32 @@
+/* 콘솔 전용 공통 스타일. 색·크기는 토큰만 쓴다. */
+.page { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-6) var(--sp-8) var(--sp-8); max-width: 1400px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
+.page-head > div:first-child { flex: 1 1 320px; display: flex; flex-direction: column; gap: var(--sp-1); }
+.page-head .lead { color: var(--text-muted); font-size: var(--fs-13); }
+.crumb { font-size: var(--fs-13); color: var(--text-muted); }
+.section-head { display: flex; align-items: baseline; gap: var(--sp-3); }
+.section-head > :first-child { flex: 1; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--sp-4); }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-13); line-height: var(--lh-table); font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { text-align: left; padding: 9px var(--sp-3); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tbl th { background: var(--surface-2); color: var(--text-muted); font-weight: 600; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl td.end, .tbl th.end { text-align: right; }
+.tbl-wrap { border: 1px solid var(--border); border-radius: var(--radius-m); overflow: auto; background: var(--surface); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; font-size: var(--fs-13); }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-s); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-12); color: var(--text); text-decoration: none; }
+a.chip:hover { border-color: var(--accent); }
+.filters { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
+.filters > * { min-width: 140px; }
+.filters .grow { flex: 1 1 220px; max-width: 360px; }
+.legend { display: flex; gap: var(--sp-3); font-size: var(--fs-12); color: var(--text-muted); align-items: center; margin-left: auto; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--sp-4); align-items: start; }
+.aside { position: sticky; top: var(--sp-4); }
+.aside h2 { font-family: var(--font-mono); font-size: var(--fs-16); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
+.ok-t { color: var(--ok-text); } .warn-t { color: var(--warn-text); } .danger-t { color: var(--danger-text); } .relay-t { color: var(--relay-text); }
+@media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .aside { position: static; } }
+@media (max-width: 760px) { .page { padding: var(--sp-4); } }

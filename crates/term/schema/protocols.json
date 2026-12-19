@@ -1,0 +1,604 @@
+[
+  {
+    "id": "ftp",
+    "label": "FTP",
+    "defaultPort": 21,
+    "fields": [
+      "host",
+      "port",
+      "user"
+    ],
+    "options": [
+      {
+        "key": "initialRemoteDir",
+        "label": "Start remote folder",
+        "help": "Empty means the home folder",
+        "group": "Files",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "initialLocalDir",
+        "label": "Start local folder",
+        "help": "Empty means your home folder",
+        "group": "Files",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "showHidden",
+        "label": "Show hidden files",
+        "group": "Files",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "tls",
+        "label": "Encryption",
+        "group": "Security",
+        "type": "enum",
+        "default": "none",
+        "choices": [
+          "none",
+          "explicit",
+          "implicit"
+        ]
+      },
+      {
+        "key": "insecureSkipVerify",
+        "label": "Accept any certificate",
+        "help": "Only for servers with self-signed certificates",
+        "group": "Security",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "disableEPSV",
+        "label": "Use PASV instead of EPSV",
+        "help": "Turn on when the data connection hangs",
+        "group": "Network",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "connectTimeout",
+        "label": "Connect timeout seconds",
+        "group": "Network",
+        "type": "int",
+        "default": 15,
+        "min": 1,
+        "max": 600
+      }
+    ]
+  },
+  {
+    "id": "sumunjang",
+    "label": "Sumunjang Remote",
+    "defaultPort": 22,
+    "fields": [
+      "host",
+      "port",
+      "user",
+      "keyFile"
+    ],
+    "options": [
+      {
+        "key": "agentPort",
+        "label": "Agent port",
+        "help": "0 starts the agent over ssh. Set the port when the agent already runs on the target's desktop and listens on its loopback",
+        "group": "Agent",
+        "type": "int",
+        "default": 0,
+        "max": 65535
+      },
+      {
+        "key": "agentCommand",
+        "label": "Agent command",
+        "help": "What ssh runs on the target when the agent port is 0",
+        "group": "Agent",
+        "type": "string",
+        "default": "term-cli agent"
+      },
+      {
+        "key": "compression",
+        "label": "Compression",
+        "help": "Compress the connection; frames are already compressed",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "keepAlive",
+        "label": "Keep-alive seconds",
+        "help": "0 turns keep-alive off",
+        "group": "Network",
+        "type": "int",
+        "default": 30,
+        "max": 3600
+      },
+      {
+        "key": "connectTimeout",
+        "label": "Connect timeout seconds",
+        "group": "Network",
+        "type": "int",
+        "default": 15,
+        "min": 1,
+        "max": 600
+      },
+      {
+        "key": "jumpHost",
+        "label": "Jump host",
+        "help": "[user@]host[:port] to reach this host through",
+        "group": "Network",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "hostKeyCheck",
+        "label": "Host key check",
+        "group": "Security",
+        "type": "enum",
+        "default": "tofu",
+        "choices": [
+          "tofu",
+          "strict",
+          "off"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rdp",
+    "label": "RDP",
+    "defaultPort": 3389,
+    "fields": [
+      "host",
+      "port",
+      "user"
+    ],
+    "options": [
+      {
+        "key": "domain",
+        "label": "Domain",
+        "group": "Advanced",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "screen",
+        "label": "Screen",
+        "group": "Display",
+        "type": "enum",
+        "default": "fullscreen",
+        "choices": [
+          "fullscreen",
+          "custom"
+        ]
+      },
+      {
+        "key": "width",
+        "label": "Width",
+        "help": "Used when Screen is custom",
+        "group": "Display",
+        "type": "int",
+        "default": 1920,
+        "min": 640,
+        "max": 8192
+      },
+      {
+        "key": "height",
+        "label": "Height",
+        "help": "Used when Screen is custom",
+        "group": "Display",
+        "type": "int",
+        "default": 1080,
+        "min": 480,
+        "max": 8192
+      },
+      {
+        "key": "colorDepth",
+        "label": "Color depth",
+        "group": "Display",
+        "type": "enum",
+        "default": "32",
+        "choices": [
+          "16",
+          "24",
+          "32"
+        ]
+      },
+      {
+        "key": "smartSizing",
+        "label": "Scale to window",
+        "group": "Display",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "multimon",
+        "label": "Use all monitors",
+        "group": "Display",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "clipboard",
+        "label": "Share clipboard",
+        "group": "Advanced",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "drives",
+        "label": "Share local drives",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "printers",
+        "label": "Share printers",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "audio",
+        "label": "Audio",
+        "group": "Advanced",
+        "type": "enum",
+        "default": "local",
+        "choices": [
+          "local",
+          "remote",
+          "off"
+        ]
+      },
+      {
+        "key": "nla",
+        "label": "Network level authentication",
+        "group": "Security",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "admin",
+        "label": "Connect to console session",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "gateway",
+        "label": "Gateway host",
+        "help": "RD Gateway server",
+        "group": "Network",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "embedded",
+        "label": "Show in a tab",
+        "help": "Off opens Windows' own Remote Desktop window instead",
+        "group": "Display",
+        "type": "bool",
+        "default": true
+      }
+    ]
+  },
+  {
+    "id": "sftp",
+    "label": "SFTP",
+    "defaultPort": 22,
+    "fields": [
+      "host",
+      "port",
+      "user",
+      "keyFile"
+    ],
+    "options": [
+      {
+        "key": "initialRemoteDir",
+        "label": "Start remote folder",
+        "help": "Empty means the home folder",
+        "group": "Files",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "initialLocalDir",
+        "label": "Start local folder",
+        "help": "Empty means your home folder",
+        "group": "Files",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "showHidden",
+        "label": "Show hidden files",
+        "group": "Files",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "compression",
+        "label": "Compression",
+        "help": "Compress the connection; helps on slow links",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "keepAlive",
+        "label": "Keep-alive seconds",
+        "help": "0 turns keep-alive off",
+        "group": "Network",
+        "type": "int",
+        "default": 30,
+        "max": 3600
+      },
+      {
+        "key": "connectTimeout",
+        "label": "Connect timeout seconds",
+        "group": "Network",
+        "type": "int",
+        "default": 15,
+        "min": 1,
+        "max": 600
+      },
+      {
+        "key": "jumpHost",
+        "label": "Jump host",
+        "help": "[user@]host[:port] to reach this host through",
+        "group": "Network",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "hostKeyCheck",
+        "label": "Host key check",
+        "group": "Security",
+        "type": "enum",
+        "default": "tofu",
+        "choices": [
+          "tofu",
+          "strict",
+          "off"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ssh",
+    "label": "SSH",
+    "defaultPort": 22,
+    "fields": [
+      "host",
+      "port",
+      "user",
+      "keyFile"
+    ],
+    "options": [
+      {
+        "key": "startupCommand",
+        "label": "Run command after login",
+        "group": "Advanced",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "termType",
+        "label": "Terminal type",
+        "group": "Advanced",
+        "type": "enum",
+        "default": "xterm-256color",
+        "choices": [
+          "xterm-256color",
+          "xterm",
+          "vt100",
+          "linux"
+        ]
+      },
+      {
+        "key": "agentForwarding",
+        "label": "Forward the SSH agent",
+        "group": "Security",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "forwards",
+        "label": "Port forwards",
+        "help": "One per line: L:8080:host:80 (local), R:9000:host:80 (remote), D:1080 (SOCKS)",
+        "group": "Port forwarding",
+        "type": "text",
+        "default": ""
+      },
+      {
+        "key": "compression",
+        "label": "Compression",
+        "help": "Compress the connection; helps on slow links",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "keepAlive",
+        "label": "Keep-alive seconds",
+        "help": "0 turns keep-alive off",
+        "group": "Network",
+        "type": "int",
+        "default": 30,
+        "max": 3600
+      },
+      {
+        "key": "connectTimeout",
+        "label": "Connect timeout seconds",
+        "group": "Network",
+        "type": "int",
+        "default": 15,
+        "min": 1,
+        "max": 600
+      },
+      {
+        "key": "jumpHost",
+        "label": "Jump host",
+        "help": "[user@]host[:port] to reach this host through",
+        "group": "Network",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "hostKeyCheck",
+        "label": "Host key check",
+        "group": "Security",
+        "type": "enum",
+        "default": "tofu",
+        "choices": [
+          "tofu",
+          "strict",
+          "off"
+        ]
+      },
+      {
+        "key": "fontFamily",
+        "label": "Font",
+        "help": "Installed monospace font",
+        "group": "Terminal",
+        "type": "string",
+        "default": "Cascadia Mono"
+      },
+      {
+        "key": "fontSize",
+        "label": "Font size",
+        "group": "Terminal",
+        "type": "int",
+        "default": 14,
+        "min": 8,
+        "max": 48
+      },
+      {
+        "key": "scrollback",
+        "label": "Scrollback lines",
+        "group": "Terminal",
+        "type": "int",
+        "default": 10000,
+        "min": 100,
+        "max": 200000
+      },
+      {
+        "key": "colorScheme",
+        "label": "Color scheme",
+        "group": "Terminal",
+        "type": "enum",
+        "default": "default",
+        "choices": [
+          "default",
+          "light",
+          "solarized-dark",
+          "solarized-light",
+          "dracula",
+          "monokai"
+        ]
+      },
+      {
+        "key": "cursorStyle",
+        "label": "Cursor",
+        "group": "Terminal",
+        "type": "enum",
+        "default": "block",
+        "choices": [
+          "block",
+          "bar",
+          "underline"
+        ]
+      },
+      {
+        "key": "cursorBlink",
+        "label": "Blinking cursor",
+        "group": "Terminal",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "bell",
+        "label": "Bell",
+        "group": "Terminal",
+        "type": "enum",
+        "default": "visual",
+        "choices": [
+          "none",
+          "visual"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vnc",
+    "label": "VNC",
+    "defaultPort": 5900,
+    "fields": [
+      "host",
+      "port"
+    ],
+    "options": [
+      {
+        "key": "viewOnly",
+        "label": "View only",
+        "group": "Advanced",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "key": "shared",
+        "label": "Share the desktop with other viewers",
+        "group": "Advanced",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "key": "colorDepth",
+        "label": "Color depth",
+        "group": "Display",
+        "type": "enum",
+        "default": "full",
+        "choices": [
+          "full",
+          "256",
+          "64",
+          "8"
+        ]
+      },
+      {
+        "key": "quality",
+        "label": "Quality",
+        "group": "Display",
+        "type": "enum",
+        "default": "high",
+        "choices": [
+          "low",
+          "medium",
+          "high",
+          "best"
+        ]
+      },
+      {
+        "key": "scale",
+        "label": "Scale percent",
+        "group": "Display",
+        "type": "int",
+        "default": 100,
+        "min": 10,
+        "max": 400
+      },
+      {
+        "key": "viewerPath",
+        "label": "Viewer program",
+        "help": "Empty finds TightVNC, RealVNC or UltraVNC",
+        "group": "Advanced",
+        "type": "path",
+        "default": ""
+      }
+    ]
+  }
+]

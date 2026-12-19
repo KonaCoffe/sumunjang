@@ -1,0 +1,49 @@
+# mesh-agent systemd 유닛 예시(Linux 출구 노드 호스트, 예: exit-gw).
+#
+# 설치
+#   sudo install -m 0755 mesh-agent /usr/local/bin/mesh-agent
+#   sudo install -d -m 0700 /var/lib/sumunjang
+#   echo '{"server_url":"https://<서버>","requested_tags":["tag:exit"],"tun_name":"sumunjang0","gateway_wan":"eth0"}' \
+#     | sudo tee /var/lib/sumunjang/agent.json
+#   sudo install -m 0644 mesh-agent.service /etc/systemd/system/mesh-agent.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now mesh-agent
+#   sudo mesh-agent ctl login -        # 표준 입력으로 SSO access token
+#
+# 필요한 것: /dev/net/tun, iproute2(`ip`), nftables(`nft`, 없으면 iptables-restore), systemd-creds(systemd 250+).
+# split DNS는 systemd-resolved(`resolvectl`)가 있을 때만 적용한다(없으면 경고만).
+
+[Unit]
+Description=Sumunjang mesh agent (출구 노드)
+# 문서: docs/client-agent.md 9장(Linux 출구 노드)
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/mesh-agent run
+Environment=SUMUNJANG_AGENT_CONFIG=/var/lib/sumunjang/agent.json
+Environment=SUMUNJANG_LOG=info
+Restart=on-failure
+RestartSec=5
+# 끝낼 때 SIGTERM을 받아 경로·DNS·nftables 테이블을 지우고 어댑터를 닫는다.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# 권한: TUN·경로·nftables·IP 전달(sysctl)·systemd-creds(호스트 키)에 root가 필요하다.
+# 대신 필요 없는 것은 막는다.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/sumunjang /run /proc/sys/net
+StateDirectory=sumunjang
+StateDirectoryMode=0700
+DeviceAllow=/dev/net/tun rw
+# systemd-creds가 TPM2로 봉인할 때
+DeviceAllow=/dev/tpmrm0 rw
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target
