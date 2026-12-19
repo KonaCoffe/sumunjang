@@ -1,0 +1,20 @@
+[package]
+name = "mesh-relay"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang 중계(DERP 역할, WebSocket)와 STUN 서버"
+
+[dependencies]
+mesh-proto.workspace = true
+axum.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
+# DERP 호환(`derp.rs`): HTTP 업그레이드와 NaCl box.
+hyper = { version = "1", features = ["http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+crypto_box = { version = "0.9", features = ["std"] }
+
+[dev-dependencies]
+# axum 0.7의 WebSocket과 같은 판. 시험의 클라이언트로만 쓴다.
+tokio-tungstenite = "0.24"

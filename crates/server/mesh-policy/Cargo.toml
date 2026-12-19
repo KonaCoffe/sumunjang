@@ -1,0 +1,12 @@
+[package]
+name = "mesh-policy"
+version.workspace = true
+edition.workspace = true
+description = "기준정보 스냅샷과 기기 목록으로 기기별 정책(허용 목록, 피어, 출구 경로표, 출구 허용)을 계산한다"
+
+[dependencies]
+mesh-proto.workspace = true
+ipnet.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

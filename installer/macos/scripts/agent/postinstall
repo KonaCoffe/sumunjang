@@ -1,0 +1,28 @@
+#!/bin/bash
+# mesh-agent 구성 요소 설치 후: 권한을 맞추고 launchd 데몬으로 등록해 시작한다.
+# 인자: $1 패키지 경로, $2 설치 위치, $3 대상 볼륨.
+set -u
+
+LABEL=dev.sumunjang.agent
+PLIST=/Library/LaunchDaemons/$LABEL.plist
+CONF_DIR="/Library/Application Support/Sumunjang"
+
+[ "${3:-/}" = "/" ] || exit 0
+
+chown root:wheel "$PLIST" && chmod 0644 "$PLIST"
+chown -R root:wheel /Library/Sumunjang
+chmod 0755 /Library/Sumunjang /Library/Sumunjang/mesh-agent /Library/Sumunjang/uninstall.sh
+install -d -m 0755 -o root -g wheel /Library/Logs/Sumunjang
+install -d -m 0755 -o root -g wheel "$CONF_DIR"
+
+# 사내 배포판: 빌드 때 넣은 기본 설정(서버 주소)을 설정 파일이 없을 때만 깐다. 기존 설정은 덮지 않는다.
+if [ -f /Library/Sumunjang/agent.default.json ] && [ ! -f "$CONF_DIR/agent.json" ]; then
+    install -m 0644 -o root -g wheel /Library/Sumunjang/agent.default.json "$CONF_DIR/agent.json"
+fi
+
+launchctl enable "system/$LABEL" 2>/dev/null || true
+if ! launchctl bootstrap system "$PLIST" 2>/dev/null; then
+    # 이미 올라가 있으면(preinstall이 못 내린 경우) 새 실행 파일로 다시 시작한다.
+    launchctl kickstart -k "system/$LABEL" || { echo "mesh-agent 데몬을 시작하지 못했습니다" >&2; exit 1; }
+fi
+exit 0

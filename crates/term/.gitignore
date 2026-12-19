@@ -1,0 +1,12 @@
+bin/
+obj/
+*.exe
+.vs/
+.claude/
+dist/
+
+target
+
+vdisplay/out/
+*.pfx
+*.pvk

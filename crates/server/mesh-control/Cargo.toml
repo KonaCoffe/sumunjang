@@ -1,0 +1,30 @@
+[package]
+name = "mesh-control"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang 제어 서버: 기기 등록, 주소 할당, 네트워크 맵 long-poll"
+
+[dependencies]
+mesh-proto.workspace = true
+mesh-store.workspace = true
+# RelayAuth 어댑터용. 의존 방향은 mesh-control → mesh-relay 하나뿐이다.
+mesh-relay = { path = "../mesh-relay" }
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+sha2.workspace = true
+rand.workspace = true
+base64.workspace = true
+uuid.workspace = true
+ipnet.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+tower.workspace = true
+p256.workspace = true

@@ -1,0 +1,47 @@
+[package]
+name = "sumunjang-server"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang 통합 서버: SSO, 제어, 중계, 기준정보·정책, 콘솔을 한 프로세스로"
+
+[[bin]]
+name = "sumunjang-server"
+path = "src/main.rs"
+
+[dependencies]
+mesh-identity = { path = "../../crates/server/mesh-identity" }
+mesh-store.workspace = true
+mesh-proto.workspace = true
+mesh-control = { path = "../../crates/server/mesh-control" }
+mesh-relay = { path = "../../crates/server/mesh-relay" }
+mesh-directory = { path = "../../crates/server/mesh-directory" }
+mesh-policy = { path = "../../crates/server/mesh-policy" }
+mesh-console = { path = "../../crates/server/mesh-console" }
+mesh-edge = { path = "../../crates/server/mesh-edge" }
+mesh-desk = { path = "../../crates/server/mesh-desk" }
+mesh-prefs = { path = "../../crates/server/mesh-prefs" }
+mesh-ts-compat = { path = "../../crates/server/mesh-ts-compat" }
+reqwest.workspace = true
+futures-util.workspace = true
+url = "2.5"
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+rustls.workspace = true
+tokio-util = { workspace = true, features = ["io"] }
+
+[dev-dependencies]
+tower.workspace = true
+mesh-ts-compat = { path = "../../crates/server/mesh-ts-compat", features = ["test-util"] }
+mesh-identity = { path = "../../crates/server/mesh-identity", features = ["test-util"] }
+base64.workspace = true
+sha2.workspace = true
+mesh-common.workspace = true
+mesh-agent = { path = "../../crates/client/mesh-agent" }
+engine-mesh = { path = "../../crates/client/engine-mesh" }
+mesh-gateway = { path = "../../crates/server/mesh-gateway" }
+ipnet.workspace = true

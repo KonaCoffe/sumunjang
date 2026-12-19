@@ -1,0 +1,40 @@
+[package]
+name = "term-sshd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+term-session.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "fs", "process"] }
+# ring, not the default aws-lc-rs: aws-lc-sys needs NASM to build (spike notes).
+russh = { version = "0.65", default-features = false, features = ["flate2", "ring", "rsa"] }
+russh-sftp = "3"
+ring = "0.17"
+rand = { version = "0.10", default-features = false, features = ["thread_rng"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authentication_Identity",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Environment",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+[dev-dependencies]
+term-model.workspace = true
+term-proto-ssh.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+
+[[test]]
+name = "sshd"
+path = "../tests/sshd.rs"

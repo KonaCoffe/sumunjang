@@ -1,0 +1,9 @@
+[package]
+name = "mesh-store"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang-server의 영구 저장소: SQLite 하나, 버전별 마이그레이션, 온라인 백업"
+
+[dependencies]
+rusqlite.workspace = true
+thiserror.workspace = true

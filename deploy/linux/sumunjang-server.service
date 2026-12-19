@@ -1,0 +1,64 @@
+# sumunjang 통합 서버(SSO·제어·중계·기준정보·콘솔·HTTPS)
+# 설치: deploy/linux/install.sh. 설정: /etc/sumunjang/mesh-server.json (예시: mesh-server.example.json)
+# 상태 파일: /var/lib/sumunjang (identity/, mesh.db, edge/). 백업: sumunjang-backup.timer
+[Unit]
+Description=sumunjang server (SSO, control, relay, console, HTTPS edge)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sumunjang
+Group=sumunjang
+WorkingDirectory=/var/lib/sumunjang
+Environment=TZ=Asia/Seoul
+Environment=RUST_LOG=sumunjang_server=info,mesh_identity=info,mesh_edge=info,mesh_control=info,tower_http=warn
+# 비밀 값(SUMUNJANG_SSO_BOOTSTRAP_ADMIN_PASSWORD 등)은 여기에만 둔다. 0600 root:root.
+EnvironmentFile=-/etc/sumunjang/sumunjang.env
+
+ExecStartPre=/usr/local/bin/sumunjang-server --config /etc/sumunjang/mesh-server.json --check-config
+ExecStart=/usr/local/bin/sumunjang-server --config /etc/sumunjang/mesh-server.json
+# SIGTERM을 받으면 연결을 정리하고 끝낸다.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+Restart=on-failure
+RestartSec=3
+
+# 443/80을 root 없이 연다.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+LimitNOFILE=65535
+
+# 1GB 게이트웨이 보호: 목표 80MB(설계 3.9). 넘으면 먼저 회수를 압박하고, 상한에서 이 서비스만 죽인다.
+MemoryHigh=200M
+MemoryMax=300M
+
+# 보안 강화
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+ReadWritePaths=/var/lib/sumunjang
+ReadOnlyPaths=/etc/sumunjang
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=sumunjang-server
+
+[Install]
+WantedBy=multi-user.target

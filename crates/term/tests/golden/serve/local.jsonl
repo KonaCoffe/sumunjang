@@ -1,0 +1,18 @@
+{"id":1,"method":"local.list","params":{"path":"{{TMP}}"}}
+{"id":1,"result":{"entries":[],"path":"{{TMP}}"}}
+{"id":2,"method":"local.mkdir","params":{"path":"{{TMP}}/sub"}}
+{"id":2,"result":{}}
+{"id":3,"method":"tree.export","params":{"path":"{{TMP}}/f.json"}}
+{"id":3,"result":{}}
+{"id":4,"method":"local.list","params":{"path":"{{TMP}}"}}
+{"id":4,"result":{"entries":[{"isDir":true,"modTime":"2026-10-30T23:13:14Z","mode":"drwxrwxrwx","name":"sub","octal":"777","size":0},{"isDir":false,"modTime":"2026-10-30T23:13:14Z","mode":"-rw-rw-rw-","name":"f.json","octal":"666","size":101}],"path":"{{TMP}}"}}
+{"id":5,"method":"local.rename","params":{"from":"{{TMP}}/sub","to":"{{TMP}}/moved"}}
+{"id":5,"result":{}}
+{"id":6,"method":"local.list","params":{"path":"{{TMP}}"}}
+{"id":6,"result":{"entries":[{"isDir":true,"modTime":"2026-10-30T23:13:14Z","mode":"drwxrwxrwx","name":"moved","octal":"777","size":0},{"isDir":false,"modTime":"2026-10-30T23:13:14Z","mode":"-rw-rw-rw-","name":"f.json","octal":"666","size":101}],"path":"{{TMP}}"}}
+{"id":7,"method":"local.remove","params":{"path":"{{TMP}}/moved"}}
+{"id":7,"result":{}}
+{"id":8,"method":"local.list","params":{"path":"{{TMP}}"}}
+{"id":8,"result":{"entries":[{"isDir":false,"modTime":"2026-10-30T23:13:14Z","mode":"-rw-rw-rw-","name":"f.json","octal":"666","size":101}],"path":"{{TMP}}"}}
+{"id":9,"method":"local.list","params":{"path":"{{TMP}}/f.json"}}
+{"error":"open {{TMP}}\\f.json: 디렉터리 이름이 올바르지 않습니다.","id":9}

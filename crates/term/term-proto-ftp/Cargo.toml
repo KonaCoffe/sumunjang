@@ -1,0 +1,20 @@
+[package]
+name = "term-proto-ftp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+term-model.workspace = true
+term-session.workspace = true
+tokio = { workspace = true, features = ["net"] }
+# "deprecated" exposes connect_secure_implicit. ring, not aws-lc-rs, which needs NASM (spike notes).
+suppaftp = { version = "12", features = ["tokio-rustls-ring", "deprecated"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+sha2 = "0.11"
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile = "3"

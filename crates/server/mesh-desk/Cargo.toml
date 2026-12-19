@@ -1,0 +1,18 @@
+[package]
+name = "mesh-desk"
+version.workspace = true
+edition.workspace = true
+description = "원격 데스크톱 카탈로그: 정책이 허용한 Sumunjang Remote·RDP·VNC 대상을 기기별로 계산해 /api/v1/me/desk로 준다"
+
+[dependencies]
+mesh-proto.workspace = true
+ipnet.workspace = true
+axum.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# 시험 전용: 실제 정책 엔진으로 카탈로그를 확인한다. 본 코드는 mesh-proto trait으로만 만난다.
+mesh-policy = { path = "../mesh-policy" }
+tokio.workspace = true
+tower.workspace = true
+serde_json.workspace = true

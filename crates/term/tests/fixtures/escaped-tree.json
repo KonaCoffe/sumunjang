@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "root": {
+    "id": "root",
+    "name": "Connections",
+    "kind": "folder",
+    "children": [
+      {
+        "id": "f-prod",
+        "name": "prod \u003ceu\u003e \u0026 co",
+        "kind": "folder",
+        "note": "line1\nline2\t\"quoted\" back\\slash \u003cb\u003e\u0026amp;\u003c/b\u003e",
+        "color": "#FF8800",
+        "children": [
+          {
+            "id": "s-web",
+            "name": "web",
+            "kind": "session",
+            "note": "sep\u2028para\u2029 ctrl\u0001\b\f end",
+            "color": "#00AA55",
+            "conn": {
+              "protocol": "ssh",
+              "host": "10.0.0.5",
+              "port": 2222,
+              "user": "ops",
+              "keyFile": "C:\\keys\\id_ed25519",
+              "options": {
+                "colorScheme": "dracula",
+                "compression": true,
+                "cursorBlink": false,
+                "fontFamily": "Fira \u003cCode\u003e",
+                "fontSize": 16,
+                "forwards": "L:8080:h:80\nR:9000:h:80",
+                "hostKeyCheck": "strict",
+                "jumpHost": "a@b:22",
+                "keepAlive": 5,
+                "termType": "vt100"
+              }
+            }
+          },
+          {
+            "id": "s-files",
+            "name": "files",
+            "kind": "session",
+            "conn": {
+              "protocol": "sftp",
+              "host": "files.example.com",
+              "user": "dev",
+              "options": {
+                "initialRemoteDir": "/srv/data",
+                "showHidden": false
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "f-lab",
+        "name": "lab éè 日本語 😀",
+        "kind": "folder",
+        "children": [
+          {
+            "id": "s-rdp",
+            "name": "desk",
+            "kind": "session",
+            "conn": {
+              "protocol": "rdp",
+              "host": "win.lab",
+              "user": "admin",
+              "options": {
+                "audio": "off",
+                "colorDepth": "24",
+                "domain": "LAB",
+                "gateway": "gw.lab",
+                "height": 720,
+                "screen": "custom",
+                "width": 1280
+              }
+            }
+          },
+          {
+            "id": "s-vnc",
+            "name": "vnc",
+            "kind": "session",
+            "conn": {
+              "protocol": "vnc",
+              "host": "192.168.1.9",
+              "options": {
+                "quality": "best",
+                "scale": 150,
+                "viewerPath": "C:\\Program Files\\TightVNC\\tvnviewer.exe"
+              }
+            }
+          },
+          {
+            "id": "s-ftp",
+            "name": "ftp",
+            "kind": "session",
+            "conn": {
+              "protocol": "ftp",
+              "host": "ftp.lab",
+              "user": "anon",
+              "options": {
+                "insecureSkipVerify": true,
+                "tls": "explicit"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "s-top",
+        "name": "plain",
+        "kind": "session",
+        "conn": {
+          "protocol": "ssh",
+          "host": "h"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "term-proto-remote"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+term-model.workspace = true
+term-proto-ssh.workspace = true
+term-session.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,20 @@
+{"id":1,"method":"tree.add","params":{"node":{"kind":"folder","name":"Ops"},"parentId":"root"}}
+{"id":1,"result":{"id":"{{ID:1}}","kind":"folder","name":"Ops"}}
+{"id":2,"method":"tree.add","params":{"node":{"conn":{"host":"h1","protocol":"ssh"},"kind":"session","name":"web"},"parentId":"{{ID:1}}"}}
+{"id":2,"result":{"conn":{"host":"h1","protocol":"ssh"},"id":"{{ID:2}}","kind":"session","name":"web"}}
+{"id":3,"method":"tree.update","params":{"node":{"color":"#112233","conn":{"host":"h2","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:2}}","kind":"session","name":"web2","note":"edited"}}}
+{"id":3,"result":{"color":"#112233","conn":{"host":"h2","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:2}}","kind":"session","name":"web2","note":"edited"}}
+{"id":4,"method":"tree.get"}
+{"id":4,"result":{"children":[{"children":[{"color":"#112233","conn":{"host":"h2","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:2}}","kind":"session","name":"web2","note":"edited"}],"id":"{{ID:1}}","kind":"folder","name":"Ops"}],"id":"root","kind":"folder","name":"Connections"}}
+{"id":5,"method":"tree.update","params":{"node":{"color":"#445566","id":"{{ID:1}}","kind":"folder","name":"Ops2","note":"n"}}}
+{"id":5,"result":{"children":[{"color":"#112233","conn":{"host":"h2","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:2}}","kind":"session","name":"web2","note":"edited"}],"color":"#445566","id":"{{ID:1}}","kind":"folder","name":"Ops2","note":"n"}}
+{"id":6,"method":"tree.update","params":{"node":{"conn":{"host":"h","protocol":"ssh"},"id":"nope","kind":"session","name":"x"}}}
+{"args":["nope"],"code":"no_node","error":"no node with id \"nope\"","id":6}
+{"id":7,"method":"tree.update","params":{}}
+{"error":"node is required","id":7}
+{"id":8,"method":"tree.update","params":{"node":{"id":"{{ID:2}}","kind":"session","name":"web2"}}}
+{"args":["web2"],"code":"session_no_conn","error":"session \"web2\" has no connection","id":8}
+{"id":9,"method":"tree.update","params":{"node":{"conn":{"host":"h","port":70000,"protocol":"ssh"},"id":"{{ID:2}}","kind":"session","name":"web2"}}}
+{"args":["70000"],"code":"port_range","error":"port 70000 out of range","id":9}
+{"id":10,"method":"tree.get"}
+{"id":10,"result":{"children":[{"children":[{"color":"#112233","conn":{"host":"h2","options":{"compression":true},"port":2222,"protocol":"ssh","user":"ops"},"id":"{{ID:2}}","kind":"session","name":"web2","note":"edited"}],"color":"#445566","id":"{{ID:1}}","kind":"folder","name":"Ops2","note":"n"}],"id":"root","kind":"folder","name":"Connections"}}

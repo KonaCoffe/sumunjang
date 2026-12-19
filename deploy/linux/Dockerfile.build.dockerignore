@@ -1,0 +1,13 @@
+# 빌드 맥락에서 뺄 것(시크릿·데이터·산출물). Dockerfile.build 옆에 두면 BuildKit이 이 파일을 쓴다.
+**/target
+**/node_modules
+**/dist
+**/dist-mock
+data
+keys
+**/.env
+**/*.db
+**/*.db-wal
+**/*.db-shm
+.git
+.claude

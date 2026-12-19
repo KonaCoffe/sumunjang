@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["term-fsops", "term-model", "term-proto-ftp", "term-proto-rdp", "term-proto-remote", "term-proto-sftp", "term-proto-ssh", "term-proto-vnc", "term-remote", "term-serve", "term-session", "term-sshd", "term-store", "term-cli"]
+
+[workspace.package]
+version = "0.3.14"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+term-fsops = { path = "term-fsops" }
+term-model = { path = "term-model" }
+term-proto-rdp = { path = "term-proto-rdp" }
+term-proto-ftp = { path = "term-proto-ftp" }
+term-proto-remote = { path = "term-proto-remote" }
+term-proto-sftp = { path = "term-proto-sftp" }
+term-proto-ssh = { path = "term-proto-ssh" }
+term-proto-vnc = { path = "term-proto-vnc" }
+term-remote = { path = "term-remote" }
+term-serve = { path = "term-serve" }
+term-session = { path = "term-session" }
+term-sshd = { path = "term-sshd" }
+term-store = { path = "term-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "io-std", "sync", "time"] }

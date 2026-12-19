@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  mesh-agent launchd 데몬. 설치 위치: /Library/LaunchDaemons/dev.sumunjang.agent.plist (root:wheel 0644)
+  실행 파일: /Library/Sumunjang/mesh-agent
+  등록: sudo launchctl bootstrap system /Library/LaunchDaemons/dev.sumunjang.agent.plist
+  해제: sudo launchctl bootout system/dev.sumunjang.agent
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.sumunjang.agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Library/Sumunjang/mesh-agent</string>
+        <string>run</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>SUMUNJANG_LOG</key>
+        <string>info</string>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/Library/Logs/Sumunjang/mesh-agent.log</string>
+    <key>StandardOutPath</key>
+    <string>/Library/Logs/Sumunjang/mesh-agent.log</string>
+</dict>
+</plist>

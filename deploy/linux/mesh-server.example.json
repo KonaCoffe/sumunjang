@@ -1,0 +1,26 @@
+{
+  "listen": "127.0.0.1:4000",
+  "public_url": "https://MESH_DOMAIN",
+  "data_dir": "/var/lib/sumunjang",
+  "stun_listen": "0.0.0.0:3478",
+  "control": {
+    "ipv4_pool": "100.100.0.0/16",
+    "ipv6_prefix": "fd7a:115c:a1e1::/48",
+    "reserved_ipv4": ["100.100.0.1"]
+  },
+  "edge": {
+    "public_bind": "0.0.0.0:443",
+    "tailnet_bind": "100.100.0.1:443",
+    "http_redirect_bind": "0.0.0.0:80",
+    "cert": {
+      "mode": "acme",
+      "acme": {
+        "domains": ["MESH_DOMAIN"],
+        "contact": ["mailto:OPS_EMAIL"],
+        "directory": "lets_encrypt_staging",
+        "accept_tos": true
+      }
+    },
+    "hsts": { "enabled": false }
+  }
+}

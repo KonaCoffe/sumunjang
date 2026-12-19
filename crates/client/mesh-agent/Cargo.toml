@@ -1,0 +1,56 @@
+[package]
+name = "mesh-agent"
+version.workspace = true
+edition.workspace = true
+description = "Sumunjang 앱의 특권 서비스: 제어 서버 연결, mesh 엔진, OS 네트워크 설정, 로컬 IPC"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mesh-agent"
+path = "src/main.rs"
+
+[dependencies]
+mesh-proto.workspace = true
+engine-mesh = { path = "../engine-mesh" }
+platform = { path = "../platform" }
+engine-fortinet = { path = "../engine-fortinet" }
+engine-anyconnect = { path = "../engine-anyconnect" }
+engine-axgate = { path = "../engine-axgate" }
+engine-tailscale = { path = "../engine-tailscale" }
+mesh-vault = { path = "../mesh-vault" }
+# 출구 노드 역할의 OS 전달 규칙(nftables/iptables). 순수 라이브러리(mesh-proto만 의존)라 클라이언트에서 쓴다.
+mesh-gateway = { path = "../../server/mesh-gateway" }
+boringtun = "0.7"
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+ipnet.workspace = true
+reqwest.workspace = true
+async-trait = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+security-framework-sys = "2"
+core-foundation = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_System_Pipes", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = "3"
+# FortiGate 엔진 시험의 가짜 게이트웨이 인증서.
+rcgen.workspace = true
+# 시험용 가짜 AnyConnect 게이트웨이
+engine-anyconnect = { path = "../engine-anyconnect", features = ["fake-gateway"] }
+engine-axgate = { path = "../engine-axgate", features = ["fake-server"] }

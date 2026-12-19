@@ -1,0 +1,35 @@
+# web/ (Svelte 5: ui-shared, console, app) 빌드·타입 검사·시험. 설명은 docs/ci.md.
+name: web
+
+# 지금은 개발 초기라 자동으로 돌지 않는다. Actions 탭에서 손으로 실행한다(docs/ci.md).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: web
+
+jobs:
+  build:
+    name: build·check·vitest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check
+      - run: npx vitest run

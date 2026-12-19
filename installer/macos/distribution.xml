@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- productbuild 배포 정의. build-pkg.sh가 @VERSION@, @HOST_ARCHS@를 채운다. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Sumunjang</title>
+    <options customize="never" require-scripts="true" hostArchitectures="@HOST_ARCHS@"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="11.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="dev.sumunjang.agent"/>
+            <line choice="dev.sumunjang.app"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="dev.sumunjang.agent" visible="false">
+        <pkg-ref id="dev.sumunjang.agent"/>
+    </choice>
+    <choice id="dev.sumunjang.app" visible="false">
+        <pkg-ref id="dev.sumunjang.app"/>
+    </choice>
+    <pkg-ref id="dev.sumunjang.agent" version="@VERSION@" onConclusion="none">mesh-agent.pkg</pkg-ref>
+    <pkg-ref id="dev.sumunjang.app" version="@VERSION@" onConclusion="none">sumunjang-app.pkg</pkg-ref>
+</installer-gui-script>

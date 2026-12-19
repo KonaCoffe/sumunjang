@@ -1,0 +1,15 @@
+[package]
+name = "engine-tailscale"
+version.workspace = true
+edition.workspace = true
+description = "Tailscale 엔진: tsnet 보조 프로그램(sumunjang-tailscale, Go)을 띄워 표준 입출력으로 패킷과 상태를 주고받는다. OS 어댑터·경로는 agent가 맡는다"
+
+[dependencies]
+platform = { path = "../platform" }
+# 기본 거부(이 기기가 먼저 연 흐름의 응답만 들인다)와 출발지 바꾸기(SNAT)에 쓴다.
+engine-mesh = { path = "../engine-mesh" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+ipnet.workspace = true

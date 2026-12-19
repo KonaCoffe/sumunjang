@@ -1,0 +1,14 @@
+* text=auto
+*.sh text eol=lf
+*.service text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.env* text eol=lf
+*.ps1 text eol=crlf
+
+# 생성물: 직접 편집하지 않는다
+crates/server/mesh-identity/src/sso_ui.html linguist-generated=true -diff
+Cargo.lock linguist-generated=true -diff
+**/package-lock.json linguist-generated=true -diff

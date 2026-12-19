@@ -1,0 +1,31 @@
+# 배포용 sumunjang-server Linux x86_64 바이너리(웹 콘솔 내장)를 만들어 아티팩트로 올린다. 설명은 docs/ci.md.
+# 개발 PC에 docker가 없을 때 쓴다. 수동 실행만 한다.
+#
+#   gh workflow run server-linux -R <저장소> --ref main
+#   gh run download <run-id> -R <저장소> -n sumunjang-server-linux-x86_64 -D dist
+name: server-linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (linux x86_64, sumunjang-server)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: docker build (deploy/linux/Dockerfile.build)
+        run: |
+          docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build \
+            --target export --output type=local,dest=dist .
+          file dist/sumunjang-server
+          (cd dist && sha256sum sumunjang-server > sumunjang-server.sha256 && cat sumunjang-server.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sumunjang-server-linux-x86_64
+          path: dist/
+          retention-days: 14

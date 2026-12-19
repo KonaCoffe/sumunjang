@@ -1,0 +1,21 @@
+[package]
+name = "mesh-console"
+version.workspace = true
+edition.workspace = true
+description = "웹 콘솔(web/console/dist)을 바이너리에 넣어 내보내는 axum Router: 미리 압축(br/gzip), 지문 붙은 자산의 긴 캐시, SPA 대체 경로"
+build = "build.rs"
+
+[dependencies]
+axum.workspace = true
+flate2.workspace = true
+
+[build-dependencies]
+brotli = "8"
+flate2.workspace = true
+sha2.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tower.workspace = true
+http-body-util = "0.1"

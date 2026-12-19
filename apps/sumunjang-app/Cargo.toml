@@ -1,0 +1,82 @@
+[package]
+name = "sumunjang-app"
+version.workspace = true
+edition.workspace = true
+description = "sumunjang-app: 사용자 권한 Tauri 2 창·트레이, SSO, 원격접속"
+
+[lib]
+name = "sumunjang_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sumunjang-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+# 두 번째로 띄우면 새로 뜨지 않고 이미 떠 있는 창을 보인다(로그인 때 트레이로만 떠 있을 때).
+tauri-plugin-single-instance = "2"
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+base64.workspace = true
+rand.workspace = true
+async-trait = "0.1"
+mesh-agent = { path = "../../crates/client/mesh-agent" }
+# 게이트웨이 인증서 읽기(`probe_server_cert`).
+engine-fortinet = { path = "../../crates/client/engine-fortinet" }
+# 개인 설정 맞추기(`/api/v1/me/prefs`)의 형식.
+mesh-proto.workspace = true
+mesh-vault = { path = "../../crates/client/mesh-vault" }
+# 원격접속 core(crates/term): 독립 워크스페이스(edition 2024)를 path 의존으로 링크한다(design.md 5.1).
+term-model = { path = "../../crates/term/term-model" }
+term-store = { path = "../../crates/term/term-store" }
+term-session = { path = "../../crates/term/term-session" }
+term-proto-ssh = { path = "../../crates/term/term-proto-ssh" }
+term-fsops = { path = "../../crates/term/term-fsops" }
+term-proto-sftp = { path = "../../crates/term/term-proto-sftp" }
+term-proto-vnc = { path = "../../crates/term/term-proto-vnc" }
+term-proto-rdp = { path = "../../crates/term/term-proto-rdp" }
+term-proto-remote = { path = "../../crates/term/term-proto-remote" }
+term-remote = { path = "../../crates/term/term-remote" }
+
+# IronRDP 시제품(내장 RDP). 끄면 RDP는 외부 뷰어(term-proto-rdp)만 쓴다.
+ironrdp-tokio = { version = "0.12", optional = true }
+ironrdp-connector = { version = "0.12", optional = true }
+ironrdp-session = { version = "0.13", optional = true }
+ironrdp-graphics = { version = "0.11", optional = true }
+ironrdp-input = { version = "0.9", optional = true }
+ironrdp-pdu = { version = "0.11", optional = true }
+ironrdp-dvc = { version = "0.10", optional = true }
+ironrdp-displaycontrol = { version = "0.10", optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"], optional = true }
+rustls = { workspace = true, optional = true }
+x509-parser = { workspace = true, optional = true }
+
+# Sumunjang Remote 클립보드(NSPasteboard). tauri가 이미 쓰는 판이다.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+
+# 로그인 때 실행(HKCU Run 값). 잠금 파일에 이미 있는 판을 쓴다.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+
+[features]
+default = ["rdp"]
+rdp = ["dep:ironrdp-tokio", "dep:ironrdp-connector", "dep:ironrdp-session", "dep:ironrdp-graphics", "dep:ironrdp-input", "dep:ironrdp-pdu", "dep:ironrdp-dvc", "dep:ironrdp-displaycontrol", "dep:tokio-rustls", "dep:rustls", "dep:x509-parser"]
+
+[dev-dependencies]
+tempfile = "3"

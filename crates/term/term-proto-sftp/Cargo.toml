@@ -1,0 +1,16 @@
+[package]
+name = "term-proto-sftp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+term-model.workspace = true
+term-proto-ssh.workspace = true
+term-session.workspace = true
+tokio.workspace = true
+russh-sftp = "3"
+
+[dev-dependencies]
+serde_json.workspace = true

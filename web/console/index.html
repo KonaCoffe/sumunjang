@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>sumunjang 콘솔</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // 첫 그림 전에 저장된 테마를 적용한다(깜빡임 방지). 자동이면 OS 설정(prefers-color-scheme)을 따른다.
+      try { var t = JSON.parse(localStorage.getItem('sumunjang-console-prefs') || '{}').theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>이 콘솔은 JavaScript가 필요합니다.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

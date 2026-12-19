@@ -1,0 +1,11 @@
+[package]
+name = "mesh-gateway"
+version.workspace = true
+edition.workspace = true
+description = "출구 노드 역할: 서버가 준 (출발 기기, 목적지) 조합대로만 전달하고 필요하면 SNAT하는 OS 규칙(Linux nftables/iptables)"
+
+[dependencies]
+mesh-proto.workspace = true
+ipnet.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
