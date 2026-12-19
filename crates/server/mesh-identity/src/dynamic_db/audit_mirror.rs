@@ -146,6 +146,9 @@ pub(crate) struct AuditMirror {
     sink: RwLock<Option<Arc<dyn Sink>>>,
     rt: Arc<OwnedRuntime>,
     stop: AtomicBool,
+    /// Rows the worker has taken off the queue and not yet settled (mirrored, dropped or put back).
+    /// Changed only under the queue lock, so `queue.len() + inflight` never skips a row.
+    inflight: AtomicU64,
     mirrored: AtomicU64,
     failures: AtomicU64,
     dropped: AtomicU64,
@@ -164,6 +167,7 @@ impl AuditMirror {
             sink: RwLock::new(None),
             rt,
             stop: AtomicBool::new(false),
+            inflight: AtomicU64::new(0),
             mirrored: AtomicU64::new(0),
             failures: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
@@ -221,11 +225,22 @@ impl AuditMirror {
 
     pub(crate) fn stats(&self) -> MirrorStats {
         MirrorStats {
-            pending: self.queue.lock().map(|q| q.len() as u64).unwrap_or(0),
+            pending: self.pending(),
             mirrored: self.mirrored.load(Ordering::Relaxed),
             failures: self.failures.load(Ordering::Relaxed),
             dropped: self.dropped.load(Ordering::Relaxed),
         }
+    }
+
+    /// Queued rows plus the batch the worker holds: a row is pending until it is mirrored or dropped.
+    fn pending(&self) -> u64 {
+        self.queue.lock().map(|q| q.len() as u64 + self.inflight.load(Ordering::Relaxed)).unwrap_or(0)
+    }
+
+    /// One row of the batch in hand is settled (mirrored or dropped).
+    fn settle_one(&self) {
+        let _q = self.queue.lock().unwrap();
+        self.inflight.fetch_sub(1, Ordering::Relaxed);
     }
 
     fn run(self: Arc<Self>) {
@@ -243,9 +258,15 @@ impl AuditMirror {
                     return;
                 }
                 let n = q.len().min(BATCH);
+                self.inflight.store(n as u64, Ordering::Relaxed);
                 q.drain(..n).collect()
             };
-            let Some(sink) = self.sink.read().unwrap().clone() else { continue };
+            let Some(sink) = self.sink.read().unwrap().clone() else {
+                // Turned off: the batch is discarded like the rest of the queue.
+                let _q = self.queue.lock().unwrap();
+                self.inflight.store(0, Ordering::Relaxed);
+                continue;
+            };
 
             let mut done = 0usize;
             let mut rows = batch.into_iter();
@@ -262,6 +283,7 @@ impl AuditMirror {
                     Ok(()) => {
                         done += 1;
                         self.mirrored.fetch_add(1, Ordering::Relaxed);
+                        self.settle_one();
                     }
                     Err(e) => {
                         self.failures.fetch_add(1, Ordering::Relaxed);
@@ -278,6 +300,7 @@ impl AuditMirror {
                         row.attempts += 1;
                         if row.attempts >= POISON_ATTEMPTS {
                             self.dropped.fetch_add(1, Ordering::Relaxed);
+                            self.settle_one();
                             tracing::warn!("audit mirror: dropping a row the DBMS keeps rejecting ({} {}): {}", row.event_type, row.created_at, e);
                         } else {
                             leftover.push(row);
@@ -296,6 +319,7 @@ impl AuditMirror {
                     for row in leftover.into_iter().rev() {
                         q.push_front(row);
                     }
+                    self.inflight.store(0, Ordering::Relaxed);
                 }
                 if self.stop.load(Ordering::Relaxed) {
                     return;
@@ -311,7 +335,7 @@ impl AuditMirror {
     /// Graceful shutdown: give the worker up to `wait` to drain, then stop it.
     pub(crate) fn flush_and_stop(&self, wait: Duration) {
         let deadline = Instant::now() + wait;
-        while self.enabled() && !self.queue.lock().unwrap().is_empty() && Instant::now() < deadline {
+        while self.enabled() && self.pending() > 0 && Instant::now() < deadline {
             self.wake.notify_all();
             std::thread::sleep(Duration::from_millis(20));
         }
