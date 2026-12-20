@@ -69,6 +69,18 @@ mod tests {
     }
 
     #[test]
+    fn default_apps_get_random_secrets() {
+        let a = default_registered_apps();
+        let b = default_registered_apps();
+        for (x, y) in a.iter().zip(&b) {
+            assert!(x.client_secret.starts_with("ksec_") && x.client_secret.len() > 20);
+            assert!(!is_published_default_client_secret(&x.client_secret));
+            assert_ne!(x.client_secret, y.client_secret, "설치마다 달라야 한다");
+        }
+        assert!(is_published_default_client_secret("ksec_web_portal_intranet_2026_default"));
+    }
+
+    #[test]
     fn test_sso_app_key_self_issuance_and_numbering() {
         let id1 = generate_client_id(Some("sumunjang-web"));
         let id2 = generate_client_id(Some("sumunjang-web"));

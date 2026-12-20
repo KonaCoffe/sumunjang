@@ -101,7 +101,7 @@ describe('요청 만들기', () => {
 
   it('인증서를 읽어 올 곳', () => {
     expect(probeTarget({ ...emptyAddInput('forti'), host: 'vpn.example.com' })).toEqual({ host: 'vpn.example.com', port: 443 });
-    expect(probeTarget({ ...emptyAddInput('forti'), host: '222.117.118.216', port: '10443' })).toEqual({ host: '222.117.118.216', port: 10443 });
+    expect(probeTarget({ ...emptyAddInput('forti'), host: '203.0.113.10', port: '10443' })).toEqual({ host: '203.0.113.10', port: 10443 });
     expect(probeTarget({ ...emptyAddInput('forti'), host: '', port: '10443' })).toBeNull();
     expect(probeTarget({ ...emptyAddInput('forti'), host: 'a', port: '99999' })).toBeNull();
     expect(probeTarget({ ...emptyAddInput('ac'), server: 'https://vpn.example.com:8443/x' })).toEqual({ host: 'vpn.example.com', port: 8443 });
