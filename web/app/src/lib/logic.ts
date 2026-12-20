@@ -83,7 +83,7 @@ export function serverUrlProblem(raw: string): string | null {
   const s = raw.trim();
   if (!s) return 'onb.server.empty';
   const full = s.includes('://') ? s : `https://${s}`;
-  if (!full.startsWith('https://')) return 'onb.server.https';
+  if (!/^https?:\/\//.test(full)) return 'onb.server.https';
   try {
     const u = new URL(full);
     if (!u.hostname || u.username || u.password || u.search || u.hash || /[\s"'`\\]/.test(s)) return 'onb.server.invalid';

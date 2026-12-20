@@ -81,10 +81,10 @@ if (-not $AppExe) {
     $tauriProfile = @(); if ($BuildProfile -eq 'debug') { $tauriProfile = @('--debug') }
     # 앱의 게이트웨이 주소는 빌드 때 넣는다(앱에서 입력하지 않는다, 설계 4.6). 기본값은 없다.
     if ($ServerUrl) {
-        if ($ServerUrl -notmatch '^https://[A-Za-z0-9.:-]+(/.*)?$') { throw 'ServerUrl은 https:// 주소여야 합니다' }
+        if ($ServerUrl -notmatch '^https?://[A-Za-z0-9.:-]+(/.*)?$') { throw 'ServerUrl은 http:// 또는 https:// 주소여야 합니다' }
         $env:SUMUNJANG_PRESET_SERVER = $ServerUrl
     } else {
-        Log '경고: -ServerUrl이 없어 게이트웨이 주소 없이 앱을 빌드합니다(이 앱으로는 로그인할 수 없습니다)'
+        Log '-ServerUrl이 없어 공개 배포판으로 만듭니다(설치 마법사의 서버 설정 페이지나 앱을 처음 켤 때 주소를 묻습니다)'
     }
     Push-Location (Join-Path $Root 'apps\sumunjang-app')
     try { Run $tauri (@('build', '--no-bundle', '--target', $Target) + $tauriProfile) } finally { Pop-Location; Remove-Item Env:SUMUNJANG_PRESET_SERVER -ErrorAction SilentlyContinue }
@@ -114,7 +114,7 @@ Copy-Item $AppExe (Join-Path $Stage 'sumunjang-app.exe')
 Copy-Item $TermExe (Join-Path $Stage 'term-cli.exe')
 Copy-Item $WintunDll (Join-Path $Stage 'wintun.dll')
 if ($ServerUrl) {
-    if ($ServerUrl -notmatch '^https://[A-Za-z0-9.:-]+(/.*)?$') { throw 'ServerUrl은 https:// 주소여야 합니다' }
+    if ($ServerUrl -notmatch '^https?://[A-Za-z0-9.:-]+(/.*)?$') { throw 'ServerUrl은 http:// 또는 https:// 주소여야 합니다' }
     @{ server_url = $ServerUrl } | ConvertTo-Json -Compress | Set-Content -Encoding ascii (Join-Path $Stage 'agent.default.json')
 }
 if ($WebView2Bootstrapper) { Copy-Item $WebView2Bootstrapper (Join-Path $Stage 'MicrosoftEdgeWebview2Setup.exe') }

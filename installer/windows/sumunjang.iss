@@ -166,25 +166,27 @@ begin
 #endif
 end;
 
-// https 주소만 받는다. 스킴이 없으면 https://를 붙이고 끝의 /를 뗀다.
+// http·https 주소를 받는다. 스킴이 없으면 https://를 붙이고 끝의 /를 뗀다.
 // 영문·숫자와 . - : / _ ~ 만 허용한다(따옴표·공백·?·#·@가 명령줄이나 주소에 들어가지 않게). 올바르지 않으면 ''.
 function NormalizeServer(S: String): String;
 var
-  I: Integer;
+  I, P: Integer;
   C: Char;
 begin
   Result := '';
   S := Trim(S);
   if S = '' then Exit;
   if Pos('://', S) = 0 then S := 'https://' + S;
-  if Pos('https://', Lowercase(S)) <> 1 then Exit;
+  if Pos('https://', Lowercase(S)) = 1 then P := Length('https://')
+  else if Pos('http://', Lowercase(S)) = 1 then P := Length('http://')
+  else Exit;
   for I := 1 to Length(S) do begin
     C := S[I];
     if not (((C >= 'a') and (C <= 'z')) or ((C >= 'A') and (C <= 'Z')) or ((C >= '0') and (C <= '9')) or
             (C = '.') or (C = '-') or (C = ':') or (C = '/') or (C = '_') or (C = '~')) then Exit;
   end;
   while (Length(S) > 0) and (S[Length(S)] = '/') do S := Copy(S, 1, Length(S) - 1);
-  if Length(S) <= Length('https://') then Exit;
+  if Length(S) <= P then Exit;
   Result := S;
 end;
 
@@ -261,7 +263,7 @@ begin
   if P <> '' then begin
     ServerValue := NormalizeServer(P);
     if ServerValue = '' then begin
-      SuppressibleMsgBox('/SERVER= 값은 https:// 주소여야 합니다: ' + P, mbError, MB_OK, IDOK);
+      SuppressibleMsgBox('/SERVER= 값은 http:// 또는 https:// 주소여야 합니다: ' + P, mbError, MB_OK, IDOK);
       Result := False;
       Exit;
     end;
@@ -313,7 +315,7 @@ begin
   ServerPage := CreateCustomPage(wpSelectTasks, '서버 설정', '이 PC가 연결할 Sumunjang 서버를 정합니다.');
   Lbl := TNewStaticText.Create(ServerPage);
   Lbl.Parent := ServerPage.Surface;
-  Lbl.Caption := '서버 주소(회사 관리자에게 받은 주소, 예: https://mesh.example.com)';
+  Lbl.Caption := '서버 주소(회사 관리자에게 받은 주소, 예: https://mesh.example.com 또는 http://192.168.0.10:4000)';
   Lbl.Top := 0;
   ServerEdit := TNewEdit.Create(ServerPage);
   ServerEdit.Parent := ServerPage.Surface;
@@ -376,7 +378,7 @@ begin
     end;
     V := NormalizeServer(ServerEdit.Text);
     if V = '' then begin
-      MsgBox('서버 주소는 https:// 주소여야 하고, 영문·숫자와 . - : / _ ~ 만 쓸 수 있습니다.', mbError, MB_OK);
+      MsgBox('서버 주소는 http:// 또는 https:// 주소여야 하고, 영문·숫자와 . - : / _ ~ 만 쓸 수 있습니다.', mbError, MB_OK);
       Result := False;
       Exit;
     end;

@@ -99,7 +99,7 @@ else
     [ -x "$TAURI" ] || die "Tauri CLI가 없습니다. 먼저 (cd web && npm ci)"
     # 앱의 게이트웨이 주소는 빌드 때 넣는다(앱에서 입력하지 않는다, 설계 4.6). 기본값은 없다.
     if [ -n "${SUMUNJANG_SERVER_URL:-}" ]; then
-        [[ "$SUMUNJANG_SERVER_URL" =~ ^https://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "SUMUNJANG_SERVER_URL은 https:// 주소여야 합니다"
+        [[ "$SUMUNJANG_SERVER_URL" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "SUMUNJANG_SERVER_URL은 http:// 또는 https:// 주소여야 합니다"
         export SUMUNJANG_PRESET_SERVER="$SUMUNJANG_SERVER_URL"
     else
         log "경고: SUMUNJANG_SERVER_URL이 없어 게이트웨이 주소 없이 앱을 빌드합니다(이 앱으로는 로그인할 수 없습니다)"
@@ -127,7 +127,7 @@ install -m 0755 "$HERE/uninstall.sh" "$AGENT_ROOT/Library/Sumunjang/uninstall.sh
 install -m 0644 "$HERE/com.konnacoffe.sumunjang.agent.plist" "$AGENT_ROOT/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist"
 plutil -lint "$AGENT_ROOT/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist" >/dev/null
 if [ -n "${SUMUNJANG_SERVER_URL:-}" ]; then
-    [[ "$SUMUNJANG_SERVER_URL" =~ ^https://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "SUMUNJANG_SERVER_URL은 https:// 주소여야 합니다"
+    [[ "$SUMUNJANG_SERVER_URL" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "SUMUNJANG_SERVER_URL은 http:// 또는 https:// 주소여야 합니다"
     printf '{"server_url":"%s"}\n' "$SUMUNJANG_SERVER_URL" > "$AGENT_ROOT/Library/Sumunjang/agent.default.json"
     chmod 0644 "$AGENT_ROOT/Library/Sumunjang/agent.default.json"
 fi
