@@ -301,7 +301,7 @@ export function mockBackend(): Backend {
       await sleep(600);
       const url = String(a.serverUrl).trim().replace(/\/+$/, '');
       const full = url.includes('://') ? url : `https://${url}`;
-      if (!full.startsWith('https://')) throw new Error('서버 주소는 https여야 합니다');
+      if (!/^https?:\/\//.test(full)) throw new Error('서버 주소는 http:// 또는 https://여야 합니다');
       Object.assign(settings, { server_url: full, update_channel: String(a.updateChannel) });
       status.server_url = full;
       return structuredClone(settings);

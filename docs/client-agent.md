@@ -28,7 +28,7 @@ OS 네트워크 설정을 바꾸는 곳은 `mesh_agent::agent::reconcile` 하나
 
 | 필드 | 기본값 | 뜻 |
 |---|---|---|
-| `server_url` | `""` | 제어 서버 주소. **https만** 허용(개발용 `http://localhost`·`127.0.0.1`·`[::1]` 예외). 비어 있으면 로그인할 수 없다 |
+| `server_url` | `""` | 제어 서버 주소. `https://`와 `http://`를 받는다. `http://`는 IP나 사내 이름으로 TLS 없이 둔 게이트웨이용이고, 로그인 토큰·기기 키·제어 메시지가 평문으로 오가므로 신뢰하는 사내망에서만 쓴다(중계도 `ws://`가 된다). 스킴을 빼면 https로 본다. 비어 있으면 로그인할 수 없다 |
 | `state_dir` | 설정 파일과 같은 폴더 | `state.json`(기기 ID·이름·주소·키 만료) 위치. 비밀은 두지 않는다 |
 | `listen_port` | `41641` | WireGuard UDP 포트. 쓸 수 없으면 OS가 고른 포트로 바꾼다. `0`이면 처음부터 OS가 고른다 |
 | `tun_name` | `"Sumunjang"` | Windows·Linux 어댑터 이름(macOS는 커널이 `utunN`을 고른다). Linux는 15자 이하, `sumunjang0` 권장 |

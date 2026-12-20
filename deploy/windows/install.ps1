@@ -30,6 +30,9 @@ param(
     [string]$Url,
     [string]$Sha256,
     [string]$Domain,
+    # 사용자·클라이언트가 접속할 주소(기본 https://<도메인>). IP·http로 둘 때 준다. 예: -Cert none -Listen 0.0.0.0:4000 -PublicUrl http://192.168.0.10:4000
+    # http는 토큰·기기 키가 평문으로 오가므로 신뢰하는 사내망에서만 쓴다.
+    [string]$PublicUrl,
     [string]$Email,
     # acme: 443·80 직접(Let's Encrypt) / self-signed: -HttpsBind에 자체 서명 / none: 평문 -Listen만(앞단 프록시 뒤)
     [ValidateSet('acme', 'self-signed', 'none')][string]$Cert = 'acme',
@@ -138,6 +141,11 @@ function Resolve-Pool([string]$c) {
 }
 
 function Write-Config {
+    if ($PublicUrl) {
+        $script:PublicUrl = $PublicUrl.TrimEnd('/')
+        if ($PublicUrl -notmatch '^https?://([A-Za-z0-9.-]+)(:[0-9]+)?$') { throw "-PublicUrl은 http(s)://호스트[:포트] 형식이어야 합니다: $PublicUrl" }
+        if (-not $Domain) { $script:Domain = $Matches[1] }
+    }
     if (-not $Domain) { $script:Domain = Read-Host '게이트웨이 도메인(예: mesh.example.com)' }
     if ($Domain -notmatch '^[A-Za-z0-9.-]+$') { throw "도메인 형식이 올바르지 않습니다: $Domain" }
     if (-not $MeshPool -and [Console]::IsInputRedirected) { $script:MeshPool = 'random' }
@@ -151,7 +159,7 @@ function Write-Config {
     $pool, $poolHost = Resolve-Pool $MeshPool
     $cfg = [ordered]@{
         listen     = $Listen
-        public_url = "https://$Domain"
+        public_url = $(if ($PublicUrl) { $PublicUrl } else { "https://$Domain" })
         data_dir   = $DataDir
     }
     if ($Stun -ne 'none') { $cfg.stun_listen = $Stun }
