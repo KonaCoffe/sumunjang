@@ -13,7 +13,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#features">Features</a> ·
   <a href="docs/design.md">Design (Korean)</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="CONTRIBUTING.en.md">Contributing</a>
 </p>
 
 <p align="center">
@@ -111,7 +111,7 @@ Client app (macOS, debug bundle):
 cd apps/sumunjang-app && ../../web/node_modules/.bin/tauri build --debug
 ```
 
-Tests and checks are listed in [CONTRIBUTING.md](CONTRIBUTING.md#개발-환경).
+Tests and checks are listed in [CONTRIBUTING.en.md](CONTRIBUTING.en.md#development-environment).
 
 ## Project layout
 
@@ -136,8 +136,8 @@ Tests and checks are listed in [CONTRIBUTING.md](CONTRIBUTING.md#개발-환경).
 
 ## Contributing
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report security issues privately
-as described in [SECURITY.md](SECURITY.md). Issues and pull requests are written in Korean.
+Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before opening a pull request. Report security issues privately
+as described in [SECURITY.en.md](SECURITY.en.md). Issues and pull requests are written in Korean.
 
 Branches flow `develop` (development, default) → `release` (release preparation) → `main` (released). Send feature pull requests to `develop`.
 
