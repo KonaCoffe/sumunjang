@@ -228,7 +228,7 @@
   "remote.hideConns": "연결 목록 숨기기",
   "remote.showConns": "연결 목록 보이기",
   "onb.registering": "이 기기({device})를 등록하는 중입니다…",
-  "onb.noServer": "이 앱에는 게이트웨이 주소가 들어 있지 않습니다. 회사 로그인 화면(앱 내려받기)에서 받은 설치 파일로 다시 설치하세요.",
+  "onb.noServer": "서버 주소가 정해지지 않았습니다. 이 실행 방식(가짜 agent)에서는 앱에서 정할 수 없습니다.",
   "onb.again": "이 기기의 등록이 풀렸습니다(앱을 다시 설치했거나 기기 인증이 만료됨). 다시 로그인하면 이 기기를 새로 등록합니다. 예전 등록은 관리자 콘솔의 기기 목록에 남습니다.",
   "net.state.login": "로그인 필요",
   "net.addVpn": "VPN 추가",
@@ -366,5 +366,18 @@
   "rdp.dock": "SSH·SFTP",
   "rdp.dockHint": "같은 컴퓨터에 SSH 터미널과 SFTP 파일 목록을 화면 아래에 엽니다. 닫아도 접속은 이어집니다",
   "rdp.dockClose": "닫기",
-  "rdp.dockResize": "SSH 패널 높이 조절"
+  "rdp.dockResize": "SSH 패널 높이 조절",
+  "onb.server.lead": "연결할 Sumunjang 서버 주소를 넣으세요. 회사 관리자에게 받은 주소입니다. 저장할 때 이 컴퓨터의 관리자 승인을 받으며, 그 뒤로는 관리자만 바꿀 수 있습니다.",
+  "onb.server.label": "서버 주소",
+  "onb.server.hint": "예: mesh.example.com 또는 https://mesh.example.com",
+  "onb.server.empty": "서버 주소를 넣으세요.",
+  "onb.server.https": "https 주소만 쓸 수 있습니다.",
+  "onb.server.invalid": "주소 형식이 올바르지 않습니다. 사용자 정보, ?, #, 공백, 따옴표는 넣을 수 없습니다.",
+  "onb.server.channel": "업데이트 채널",
+  "onb.server.channel.stable": "안정판(stable)",
+  "onb.server.channel.beta": "미리보기(beta)",
+  "onb.server.channelInvalid": "채널 이름은 영문 소문자, 숫자, 하이픈 1~32자입니다.",
+  "onb.server.autostart": "로그인할 때 Sumunjang 실행",
+  "onb.server.button": "저장하고 계속",
+  "onb.server.cancelled": "관리자 승인을 취소했습니다. 저장하려면 다시 누르세요."
 }

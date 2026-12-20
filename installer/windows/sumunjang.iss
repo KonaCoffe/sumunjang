@@ -11,6 +11,13 @@
 ;   앱:     %LOCALAPPDATA%\Programs\Sumunjang\sumunjang-app.exe (설치한 사용자 영역)
 ;   설정:   %ProgramData%\Sumunjang (SYSTEM·Administrators 전체, Users 읽기만)
 ;
+; 설치 중에 정하는 것(docs/installer.md 3.3)
+;   서버 주소·업데이트 채널: agent.json이 없고 사내 배포판(agent.default.json)이 아니면 마법사 페이지에서 묻는다.
+;                            비워 두면 앱을 처음 켤 때 묻는다. mesh-agent.exe configure가 검사하고 쓴다.
+;   원격 접속 호스트 포트:    remotehost 작업을 고르면 묻는다(기본 22). 업데이트는 앞서 정한 포트를 그대로 쓴다.
+;   로그인할 때 실행:         autostart 작업.
+;   조용한 설치:              /SERVER=https://… /CHANNEL=stable /REMOTEPORT=22 (페이지 대신 쓴다)
+;
 ; 왜 Inno Setup인가(docs/installer.md 3.1): MSI는 패키지 하나가 기계 전체(per-machine) 또는 사용자(per-user) 중
 ; 한쪽 범위만 가지므로 "서비스는 Program Files, 앱은 사용자 영역"을 설치 파일 하나로 만들기 어렵다.
 
@@ -68,7 +75,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "autostart"; Description: "로그인할 때 Sumunjang 실행"; Flags: checkedonce
 ; 처음 설치할 때만 묻는다. 그 뒤로는 앱 설정 화면이 켜고 끈다(업데이트가 앱에서 끈 것을 되살리지 않게).
-Name: "remotehost"; Description: "이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(설치한 계정으로 로그인, 포트 22)"; Check: IsFirstInstall
+Name: "remotehost"; Description: "이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(설치한 계정으로 로그인)"; Check: IsFirstInstall
 
 [Files]
 Source: "{#StageDir}\mesh-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -104,13 +111,16 @@ Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"
 #endif
 ; 처음 설치면 등록하고, 업데이트면 이미 있으므로 실패해도 그대로 간다(Inno는 [Run]의 종료 코드를 보지 않는다).
 Filename: "{app}\mesh-agent.exe"; Parameters: "install"; Flags: runhidden; StatusMsg: "Sumunjang 서비스를 등록하는 중..."
+; 서버 주소·업데이트 채널: 마법사 페이지나 /SERVER= /CHANNEL=로 받은 값. 서비스를 시작하기 전에 쓴다.
+; NormalizeServer·ChannelValid가 따옴표·공백 없는 값만 통과시키고, mesh-agent configure가 한 번 더 검사한다.
+Filename: "{app}\mesh-agent.exe"; Parameters: "configure --server-url ""{code:GetServerUrl}"" --update-channel ""{code:GetChannel}"""; Flags: runhidden; Check: ConfigureWanted; StatusMsg: "서버 주소를 저장하는 중..."
 ; launchd의 KeepAlive처럼 비정상 종료 때 다시 시작한다.
 Filename: "{sys}\sc.exe"; Parameters: "failure {#ServiceName} reset= 86400 actions= restart/5000/restart/5000/restart/60000"; Flags: runhidden
 Filename: "{sys}\sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden; StatusMsg: "Sumunjang 서비스를 시작하는 중..."
 ; Sumunjang Remote 호스트: 설치한 사용자를 주인으로 등록한다(Sumunjang Term이 등록한 같은 서비스가 있으면 이 exe로 바꾼다).
 ; 이름만 넘기면 로컬 계정으로 보므로 도메인 계정도 로그인할 수 있게 DOMAIN\이름으로 넘긴다.
 ; 처음 설치면 작업 선택을 따르고, 업데이트면 서비스가 이미 있을 때만 다시 등록한다(PrepareToInstall이 멈춘 것을 새 exe로 띄운다).
-Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{%USERDOMAIN}\{username}"" --port 22"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
+Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{%USERDOMAIN}\{username}"" --port {code:GetRemotePort}"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
 Filename: "{#UserAppDir}\{#AppExe}"; Description: "Sumunjang 실행"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
@@ -128,17 +138,139 @@ Type: files; Name: "{userstartup}\Sumunjang.lnk"
 
 [Code]
 const
+  RemoteKey = 'SOFTWARE\SumunjangTerm\Service';
   WebView2Key = 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
 var
   FirstInstall: Boolean;
+  ServerPage: TWizardPage;
+  ServerEdit: TNewEdit;
+  ChannelCombo: TNewComboBox;
+  PortPage: TInputQueryWizardPage;
+  ServerValue: String;
+  ChannelValue: String;
+
+function ConfigPath: String;
+begin
+  Result := ExpandConstant('{commonappdata}\Sumunjang\agent.json');
+end;
+
+// 서버 주소를 물을지: 사내 배포판(agent.default.json)이 아니고, 이미 정한 설정 파일이 없을 때.
+function ServerNeeded: Boolean;
+begin
+#if FileExists(AddBackslash(StageDir) + "agent.default.json")
+  Result := False;
+#else
+  Result := not FileExists(ConfigPath);
+#endif
+end;
+
+// https 주소만 받는다. 스킴이 없으면 https://를 붙이고 끝의 /를 뗀다.
+// 영문·숫자와 . - : / _ ~ 만 허용한다(따옴표·공백·?·#·@가 명령줄이나 주소에 들어가지 않게). 올바르지 않으면 ''.
+function NormalizeServer(S: String): String;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := '';
+  S := Trim(S);
+  if S = '' then Exit;
+  if Pos('://', S) = 0 then S := 'https://' + S;
+  if Pos('https://', Lowercase(S)) <> 1 then Exit;
+  for I := 1 to Length(S) do begin
+    C := S[I];
+    if not (((C >= 'a') and (C <= 'z')) or ((C >= 'A') and (C <= 'Z')) or ((C >= '0') and (C <= '9')) or
+            (C = '.') or (C = '-') or (C = ':') or (C = '/') or (C = '_') or (C = '~')) then Exit;
+  end;
+  while (Length(S) > 0) and (S[Length(S)] = '/') do S := Copy(S, 1, Length(S) - 1);
+  if Length(S) <= Length('https://') then Exit;
+  Result := S;
+end;
+
+// 업데이트 채널: 영문 소문자·숫자·하이픈 1~32자(mesh_proto::update::is_channel_name과 같다).
+function ChannelValid(S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Length(S) >= 1) and (Length(S) <= 32);
+  for I := 1 to Length(S) do
+    if not (((S[I] >= 'a') and (S[I] <= 'z')) or ((S[I] >= '0') and (S[I] <= '9')) or (S[I] = '-')) then
+      Result := False;
+end;
+
+function GetServerUrl(Param: String): String;
+begin
+  Result := ServerValue;
+end;
+
+function GetChannel(Param: String): String;
+begin
+  Result := ChannelValue;
+end;
+
+// 페이지나 명령줄로 서버 주소를 받았을 때만 설정 파일을 쓴다.
+function ConfigureWanted: Boolean;
+begin
+  Result := ServerValue <> '';
+end;
+
+function PortValid(S: String): Boolean;
+var
+  N: Integer;
+begin
+  N := StrToIntDef(Trim(S), 0);
+  Result := (N >= 1) and (N <= 65535);
+end;
+
+// 앞서 등록한 원격 호스트 포트. 없으면 22.
+function ExistingRemotePort: String;
+var
+  Port: Cardinal;
+begin
+  if RegQueryDWordValue(HKLM64, RemoteKey, 'Port', Port) and (Port > 0) and (Port < 65536) then
+    Result := IntToStr(Port)
+  else
+    Result := '22';
+end;
+
+// 처음 설치면 페이지(또는 /REMOTEPORT=) 값, 업데이트면 앞서 정한 포트(앱에서 바꾼 포트를 22로 되돌리지 않게).
+function GetRemotePort(Param: String): String;
+begin
+  if FirstInstall and (PortPage <> nil) and PortValid(PortPage.Values[0]) then
+    Result := IntToStr(StrToInt(Trim(PortPage.Values[0])))
+  else
+    Result := ExistingRemotePort;
+end;
 
 // 파일을 깔기 전에 정한다: 앱이 아직 없으면 처음 설치다.
+// 조용한 설치(일괄 배포)는 명령줄 값(/SERVER= /CHANNEL= /REMOTEPORT=)으로 페이지를 대신한다. 잘못된 값이면 멈춘다.
 function InitializeSetup: Boolean;
+var
+  P: String;
 begin
   FirstInstall := not FileExists(ExpandConstant('{#UserAppDir}\{#AppExe}'));
   Result := True;
+  ChannelValue := Trim(ExpandConstant('{param:CHANNEL|stable}'));
+  if not ChannelValid(ChannelValue) then begin
+    SuppressibleMsgBox('/CHANNEL= 값이 올바르지 않습니다(영문 소문자·숫자·하이픈 1~32자): ' + ChannelValue, mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
+  P := ExpandConstant('{param:SERVER|}');
+  if P <> '' then begin
+    ServerValue := NormalizeServer(P);
+    if ServerValue = '' then begin
+      SuppressibleMsgBox('/SERVER= 값은 https:// 주소여야 합니다: ' + P, mbError, MB_OK, IDOK);
+      Result := False;
+      Exit;
+    end;
+  end;
+  P := ExpandConstant('{param:REMOTEPORT|}');
+  if (P <> '') and not PortValid(P) then begin
+    SuppressibleMsgBox('/REMOTEPORT= 값은 1~65535여야 합니다: ' + P, mbError, MB_OK, IDOK);
+    Result := False;
+  end;
 end;
 
 function IsFirstInstall: Boolean;
@@ -174,11 +306,88 @@ begin
 end;
 
 procedure InitializeWizard;
+var
+  Lbl, ChLbl: TNewStaticText;
 begin
+  // 서버 주소·업데이트 채널 페이지(작업 선택 다음).
+  ServerPage := CreateCustomPage(wpSelectTasks, '서버 설정', '이 PC가 연결할 Sumunjang 서버를 정합니다.');
+  Lbl := TNewStaticText.Create(ServerPage);
+  Lbl.Parent := ServerPage.Surface;
+  Lbl.Caption := '서버 주소(회사 관리자에게 받은 주소, 예: https://mesh.example.com)';
+  Lbl.Top := 0;
+  ServerEdit := TNewEdit.Create(ServerPage);
+  ServerEdit.Parent := ServerPage.Surface;
+  ServerEdit.Top := Lbl.Top + Lbl.Height + ScaleY(6);
+  ServerEdit.Width := ServerPage.SurfaceWidth;
+  ServerEdit.Text := ServerValue;
+  ChLbl := TNewStaticText.Create(ServerPage);
+  ChLbl.Parent := ServerPage.Surface;
+  ChLbl.Caption := '업데이트 채널';
+  ChLbl.Top := ServerEdit.Top + ServerEdit.Height + ScaleY(16);
+  ChannelCombo := TNewComboBox.Create(ServerPage);
+  ChannelCombo.Parent := ServerPage.Surface;
+  ChannelCombo.Style := csDropDown;
+  ChannelCombo.Top := ChLbl.Top + ChLbl.Height + ScaleY(6);
+  ChannelCombo.Width := ScaleX(200);
+  ChannelCombo.Items.Add('stable');
+  ChannelCombo.Items.Add('beta');
+  ChannelCombo.Text := ChannelValue;
+
+  // 원격 접속 호스트 포트 페이지(처음 설치에서 remotehost 작업을 골랐을 때만).
+  PortPage := CreateInputQueryPage(ServerPage.ID, 'Sumunjang Remote 호스트', '다른 PC가 이 PC에 접속할 포트를 정합니다.',
+    'Windows OpenSSH 서버를 따로 쓰고 있으면 22가 아닌 포트(예: 2222)를 고르세요. 방화벽에 이 포트를 엽니다.');
+  PortPage.Add('포트(1~65535):', False);
+  PortPage.Values[0] := ExpandConstant('{param:REMOTEPORT|22}');
+  if not FirstInstall then PortPage.Values[0] := ExistingRemotePort;
+
 #ifndef HaveWebView2Bootstrapper
   if NeedsWebView2 then
     MsgBox('WebView2 런타임이 없습니다. 설치 후 Sumunjang 앱을 열기 전에 Microsoft Edge WebView2 런타임을 설치하세요.', mbInformation, MB_OK);
 #endif
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = ServerPage.ID then
+    // 명령줄로 받았거나 물을 필요가 없으면(사내 배포판, 이미 정한 설정) 건너뛴다.
+    Result := (ServerValue <> '') or not ServerNeeded
+  else if PageID = PortPage.ID then
+    Result := not (FirstInstall and WizardIsTaskSelected('remotehost'));
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  V: String;
+begin
+  Result := True;
+  if CurPageID = ServerPage.ID then begin
+    ChannelValue := Trim(ChannelCombo.Text);
+    if not ChannelValid(ChannelValue) then begin
+      MsgBox('업데이트 채널 이름은 영문 소문자, 숫자, 하이픈 1~32자입니다.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if Trim(ServerEdit.Text) = '' then begin
+      // 비워 두면 앱을 처음 켤 때 묻는다(그때 관리자 승인이 필요하다).
+      ServerValue := '';
+      Result := MsgBox('서버 주소를 비워 두면 앱을 처음 켤 때 묻습니다. 그대로 진행할까요?', mbConfirmation, MB_YESNO) = IDYES;
+      Exit;
+    end;
+    V := NormalizeServer(ServerEdit.Text);
+    if V = '' then begin
+      MsgBox('서버 주소는 https:// 주소여야 하고, 영문·숫자와 . - : / _ ~ 만 쓸 수 있습니다.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    ServerValue := V;
+    ServerEdit.Text := V;
+  end else if CurPageID = PortPage.ID then begin
+    if not PortValid(PortPage.Values[0]) then begin
+      MsgBox('포트는 1~65535 사이 숫자입니다.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
 end;
 
 // 제거 뒤: 설정·상태·기기 키(%ProgramData%\Sumunjang)를 지울지 묻는다. 조용한 제거면 남긴다.

@@ -228,7 +228,7 @@
   "remote.hideConns": "Hide connections",
   "remote.showConns": "Show connections",
   "onb.registering": "Registering this device ({device})…",
-  "onb.noServer": "This build has no gateway address. Reinstall with the installer from your company sign-in page (App download).",
+  "onb.noServer": "No server address is set. It cannot be set from the app in this mode (fake agent).",
   "onb.again": "This device is no longer registered (the app was reinstalled or its device login expired). Sign in again to register it anew. The old registration stays in the admin console device list.",
   "net.state.login": "Sign-in needed",
   "net.addVpn": "Add VPN",
@@ -366,5 +366,18 @@
   "rdp.dock": "SSH·SFTP",
   "rdp.dockHint": "Open an SSH terminal and an SFTP file list for the same computer below the screen. Hiding it keeps the connection",
   "rdp.dockClose": "Close",
-  "rdp.dockResize": "Resize SSH panel"
+  "rdp.dockResize": "Resize SSH panel",
+  "onb.server.lead": "Enter the Sumunjang server address your administrator gave you. Saving asks for this computer's administrator approval, and after that only an administrator can change it.",
+  "onb.server.label": "Server address",
+  "onb.server.hint": "For example mesh.example.com or https://mesh.example.com",
+  "onb.server.empty": "Enter the server address.",
+  "onb.server.https": "Only https addresses can be used.",
+  "onb.server.invalid": "The address is not valid. It cannot contain user info, ?, #, spaces or quotes.",
+  "onb.server.channel": "Update channel",
+  "onb.server.channel.stable": "Stable",
+  "onb.server.channel.beta": "Preview (beta)",
+  "onb.server.channelInvalid": "A channel name is 1 to 32 lowercase letters, digits or hyphens.",
+  "onb.server.autostart": "Start Sumunjang when I sign in",
+  "onb.server.button": "Save and continue",
+  "onb.server.cancelled": "Administrator approval was cancelled. Press the button again to save."
 }

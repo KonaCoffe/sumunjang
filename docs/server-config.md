@@ -61,7 +61,7 @@
 
 - 보이는 파일: macOS `.pkg`·`.dmg`, Windows `.exe`·`.msi`. 이름은 영문·숫자와 `. _ -`만, `.`으로 시작하지 않는다. 다른 파일은 목록에도, 내려받기에도 나오지 않는다.
 - API: `GET /api/v1/downloads`(목록), `GET /api/v1/downloads/{file}`(첨부로 내려받기). 인증 없이 연다(설치 파일에는 게이트웨이 주소만 들어 있다).
-- 설치 파일은 이 게이트웨이 주소를 넣어 빌드한 것이어야 한다(`SUMUNJANG_PRESET_SERVER`, [installer.md](installer.md)). 앱에서 주소를 입력하는 단계는 없다.
+- 설치 파일은 이 게이트웨이 주소를 넣어 빌드한 사내 배포판이면 사용자가 주소를 넣지 않아도 된다(`SUMUNJANG_PRESET_SERVER`, [installer.md](installer.md)). 주소 없는 공개 배포판을 두면 설치 중(Windows)이나 앱을 처음 켤 때 주소를 묻는다.
 - 폴더가 없으면 빈 목록이다.
 
 ### ACME 상태 파일 (`data_dir/edge/`, 0600)

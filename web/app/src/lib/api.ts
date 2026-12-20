@@ -53,6 +53,8 @@ export const api = {
   appInfo: () => call<AppInfo>('app_info'),
   savePrefs: (p: Pick<Settings, 'theme' | 'locale' | 'terminal_font_size' | 'keep_in_tray'>) =>
     call<Settings>('save_prefs', { theme: p.theme, locale: p.locale, terminalFontSize: p.terminal_font_size, keepInTray: p.keep_in_tray }),
+  /** 서버 주소·업데이트 채널을 정한다(빌드에 주소가 없는 배포판의 첫 실행). 관리자 승인 창이 뜬다. */
+  setServer: (serverUrl: string, updateChannel: string) => call<Settings>('set_server', { serverUrl, updateChannel }),
   /** 로그인할 때 앱 실행(Windows 시작 프로그램, macOS 로그인 항목). */
   autostartGet: () => call<boolean>('autostart_get'),
   autostartSet: (enabled: boolean) => call<boolean>('autostart_set', { enabled }),

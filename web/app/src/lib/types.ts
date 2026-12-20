@@ -5,6 +5,8 @@ export type Theme = 'auto' | 'light' | 'dark';
 export interface Settings {
   server_url: string;
   server_locked: boolean;
+  /** 자체 업데이트 채널(agent.json의 값). */
+  update_channel: string;
   client_id: string;
   redirect_port: number;
   device_name: string;

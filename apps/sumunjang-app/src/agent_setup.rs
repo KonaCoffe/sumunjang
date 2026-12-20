@@ -232,6 +232,82 @@ end run"#,
     }
 }
 
+/// 관리자 승인을 받아 agent 설정 파일(`agent.json`)에 서버 주소·업데이트 채널을 쓰고 서비스를 다시 시작한다.
+/// 빌드에 주소가 없는 배포판의 첫 실행 화면이 부른다. 끝날 때까지 막으므로 `spawn_blocking`에서 부른다.
+/// 값은 여기서 검사·정규화한 뒤에만 명령에 넘긴다(따옴표·공백이 들어갈 수 없다).
+pub fn configure(server_url: &str, channel: &str) -> Result<(), SetupError> {
+    let url = mesh_agent::config::normalize_server_url(server_url).map_err(|e| SetupError::Invalid(e.to_string()))?;
+    if !url.starts_with("https://") {
+        return Err(SetupError::Invalid("https 주소만 쓸 수 있습니다".into()));
+    }
+    if !mesh_proto::update::is_channel_name(channel) {
+        return Err(SetupError::Invalid("업데이트 채널 이름이 올바르지 않습니다".into()));
+    }
+    configure_os(&url, channel)
+}
+
+#[cfg(target_os = "macos")]
+fn configure_os(url: &str, channel: &str) -> Result<(), SetupError> {
+    let dir = bundled_agent_dir().ok_or(SetupError::Unsupported)?;
+    let script = dir.join("service.sh");
+    if !script.is_file() {
+        return Err(SetupError::Unsupported);
+    }
+    let src = r#"on run argv
+do shell script "/bin/bash " & quoted form of (item 1 of argv) & " configure " & quoted form of (item 2 of argv) & " " & quoted form of (item 3 of argv) with prompt "Sumunjang 서버 주소를 이 컴퓨터에 저장합니다." with administrator privileges
+end run"#;
+    run_osascript(src, &[script.as_os_str(), std::ffi::OsStr::new(url), std::ffi::OsStr::new(channel)])
+}
+
+#[cfg(windows)]
+fn configure_os(url: &str, channel: &str) -> Result<(), SetupError> {
+    // 관리자 권한으로 돌 명령. 값은 검사를 마친 것(작은따옴표가 없다)이라 작은따옴표로 감싸면 그대로 인자가 된다.
+    // 바깥 명령에 다시 끼우지 않도록 -EncodedCommand(UTF-16LE base64)로 넘긴다.
+    let inner = format!(
+        "$exe = Join-Path $env:ProgramFiles 'Sumunjang\\mesh-agent.exe'; \
+         & $exe configure --server-url '{url}' --update-channel '{channel}'; if ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}; \
+         sc.exe stop {WIN_SERVICE} | Out-Null; Start-Sleep -Seconds 3; sc.exe start {WIN_SERVICE} | Out-Null; exit 0"
+    );
+    let encoded = powershell_encode(&inner);
+    let outer = format!(
+        "$p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','{encoded}'; exit $p.ExitCode"
+    );
+    let out = quiet("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &outer])
+        .ok_or_else(|| SetupError::Failed("powershell을 실행하지 못했습니다".into()))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    if err.contains("canceled by the user") || err.contains("취소") {
+        return Err(SetupError::Cancelled);
+    }
+    Err(SetupError::Failed(format!("서버 주소를 저장하지 못했습니다(종료 코드 {})", out.status.code().unwrap_or(-1))))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn configure_os(_url: &str, _channel: &str) -> Result<(), SetupError> {
+    Err(SetupError::Unsupported)
+}
+
+/// PowerShell `-EncodedCommand` 값: UTF-16LE 바이트의 base64.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn powershell_encode(cmd: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = cmd.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(T[(n >> (18 - 6 * i)) as usize & 63] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 /// 서비스 로그의 끝 `max_lines`줄(색 제어 문자는 지운다).
 pub fn read_log(max_lines: usize) -> Result<String, String> {
     #[cfg(target_os = "macos")]
@@ -286,6 +362,8 @@ pub enum SetupError {
     Cancelled,
     #[error("서비스 설치에 실패했습니다: {0}")]
     Failed(String),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 /// 관리자 승인 창을 띄우고 서비스를 설치·시작한다. 끝날 때까지 막으므로 `spawn_blocking`에서 부른다.
@@ -374,6 +452,21 @@ mod tests {
         let a: ServiceAction = serde_json::from_str("\"restart\"").unwrap();
         assert_eq!(a.as_str(), "restart");
         assert!(serde_json::from_str::<ServiceAction>("\"rm -rf\"").is_err());
+    }
+
+    #[test]
+    fn powershell_encoded_command_is_utf16le_base64() {
+        // [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes('dir'))
+        assert_eq!(powershell_encode("dir"), "ZABpAHIA");
+        assert_eq!(powershell_encode("ab"), "YQBiAA==");
+    }
+
+    #[test]
+    fn configure_checks_values_before_asking() {
+        assert!(matches!(configure("http://mesh.example.com", "stable"), Err(SetupError::Invalid(_))));
+        assert!(matches!(configure("http://localhost:8080", "stable"), Err(SetupError::Invalid(_))), "앱에서는 https만");
+        assert!(matches!(configure("https://mesh.example.com", "../x"), Err(SetupError::Invalid(_))));
+        assert!(matches!(configure("https://a'b.example", "stable"), Err(SetupError::Invalid(_))));
     }
 
     #[test]

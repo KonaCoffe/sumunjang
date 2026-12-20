@@ -1,19 +1,33 @@
 <script lang="ts">
-  // 첫 실행: 로그인 하나. 게이트웨이 주소는 빌드에 들어 있어 입력하지 않는다.
+  // 첫 실행: 로그인 하나. 게이트웨이 주소는 사내 배포판이면 빌드에 들어 있고(입력하지 않음),
+  // 공개 배포판이면 설치 프로그램이 agent.json에 넣는다. 둘 다 없으면(macOS .pkg는 설치 중에 물을 수 없다)
+  // 여기서 서버 주소·업데이트 채널·로그인 때 실행을 묻고, 관리자 승인을 받아 agent.json에 쓴다.
   // 브라우저 SSO(PKCE)로 로그인하면 컴퓨터 이름으로 만든 기기 이름으로 바로 등록한다.
   // 그 이름을 쓸 수 없을 때(이름 규칙·중복 등)만 기기 이름을 묻는다.
   // again: 첫 실행을 마친 뒤 agent가 등록을 잃은 때(재설치로 기기 키를 잃음 등). 앱 로그인이 살아 있으면 바로 다시 등록한다.
-  import { Banner, Button, Icon, TextInput, t } from '@sumunjang/ui-shared';
+  import { Banner, Button, Icon, Select, TextInput, Toggle, t } from '@sumunjang/ui-shared';
   import { onMount } from 'svelte';
   import { api, errText } from '../lib/api';
   import { app, reloadInfo, watchStatus } from '../lib/app.svelte';
-  import { deviceNameProblem, isNeedLogin } from '../lib/logic';
+  import { channelProblem, deviceNameProblem, isNeedLogin, serverUrlProblem } from '../lib/logic';
 
   let { again = false }: { again?: boolean } = $props();
 
   type Step = 'login' | 'registering' | 'device';
   const info = $derived(app.info!);
   const noServer = $derived(!info.settings.server_url);
+  // 앱에서 서버를 정할 수 있는지: 빌드에 주소가 없고 진짜 agent로 실행 중.
+  const canSetServer = $derived(noServer && !info.settings.server_locked && !info.fake_agent);
+
+  let serverUrl = $state('');
+  let channel = $state(app.info?.settings.update_channel || 'stable');
+  let autostart = $state(true);
+  let serverError = $state('');
+  let saving = $state(false);
+  const serverProblem = $derived(serverUrlProblem(serverUrl) ?? channelProblem(channel));
+  const channels = $derived(
+    [...new Set(['stable', 'beta', channel])].map((v) => ({ value: v, label: t(`onb.server.channel.${v}`) === `onb.server.channel.${v}` ? v : t(`onb.server.channel.${v}`) }))
+  );
 
   let step = $state<Step>('login');
   let device = $state(app.info?.settings.device_name || app.info?.device_name_suggestion || '');
@@ -26,7 +40,26 @@
   // 이미 로그인한 채로 첫 실행을 못 마쳤으면(앱을 껐다 켬) 등록부터 이어간다.
   onMount(() => {
     if (app.info?.signed_in && app.info.settings.server_url) void register();
+    if (canSetServer) void api.autostartGet().then((v) => (autostart = v), () => {});
   });
+
+  async function saveServer(e: SubmitEvent) {
+    e.preventDefault();
+    if (serverProblem) return;
+    saving = true;
+    serverError = '';
+    try {
+      await api.setServer(serverUrl.trim(), channel.trim());
+      // 로그인 때 실행은 사용자 권한이라 관리자 승인 없이 바로 정한다. 실패해도 서버 설정은 그대로 둔다.
+      await api.autostartSet(autostart).catch(() => {});
+      await reloadInfo();
+    } catch (err) {
+      const m = errText(err);
+      serverError = m.includes('취소') || m.toLowerCase().includes('cancel') ? t('onb.server.cancelled') : m;
+    } finally {
+      saving = false;
+    }
+  }
 
   async function login() {
     waiting = true;
@@ -85,7 +118,26 @@
       <Banner kind="warn">{t('onb.vaultError', { error: info.vault_error })}</Banner>
     {/if}
 
-    {#if noServer}
+    {#if canSetServer}
+      <form class="form" onsubmit={saveServer}>
+        <p class="lead">{t('onb.server.lead')}</p>
+        {#if serverError}<Banner kind="danger">{serverError}</Banner>{/if}
+        <TextInput
+          label={t('onb.server.label')}
+          bind:value={serverUrl}
+          mono
+          spellcheck={false}
+          placeholder="https://mesh.example.com"
+          hint={t('onb.server.hint')}
+          error={serverUrl && serverUrlProblem(serverUrl) ? t(serverUrlProblem(serverUrl)!) : undefined}
+        />
+        <Select label={t('onb.server.channel')} options={channels} bind:value={channel} />
+        <Toggle label={t('onb.server.autostart')} bind:checked={autostart} />
+        <div class="row end">
+          <Button variant="primary" type="submit" icon="lock" loading={saving} disabled={!!serverProblem}>{t('onb.server.button')}</Button>
+        </div>
+      </form>
+    {:else if noServer}
       <Banner kind="danger">{t('onb.noServer')}</Banner>
     {:else if step === 'login'}
       <div class="form">
