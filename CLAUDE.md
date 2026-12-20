@@ -10,7 +10,7 @@
 - `web/`: Svelte 5 SPA(`ui-shared`, `console`, `app`)와 사용자용 SSO 화면 `web/sso`(React).
 - `apps/sumunjang-server`: 통합 서버 바이너리. 모듈 조립은 여기서만 한다.
 - `apps/sumunjang-app`: Tauri 2 클라이언트 앱(화면은 `web/app`). 특권 작업은 하지 않고 `mesh-agent` IPC에 맡긴다.
-- `installer/`: 클라이언트 설치 파일(macOS pkg, Windows Inno Setup 등, `docs/installer.md`). `deploy/linux/`: 서버 systemd 설치·백업 예시.
+- `installer/`: 클라이언트 설치 파일(macOS pkg, Windows Inno Setup 등, `docs/installer.md`). `deploy/{linux,macos,windows,docker}/`: 서버 설치 스크립트(systemd·launchd·Windows 서비스·Docker, `docs/server-install.md`)와 Linux 백업.
 
 ## 명령
 - 검사: `cargo check --workspace --exclude mesh-tray-agent --all-targets`

@@ -6,11 +6,13 @@
 이 파일이 아니라 `data_dir/identity/sso-config.json`에 있고 콘솔의 **설정 → SSO 서버 설정**에서 바꾼다
 ([identity/config-reference.md](identity/config-reference.md)).
 
-배포 예시: [deploy/linux/mesh-server.example.json](../deploy/linux/mesh-server.example.json).
+배포 예시: [deploy/linux/mesh-server.example.json](../deploy/linux/mesh-server.example.json). 설치 스크립트(Linux·macOS·Windows)는 설정이 없을 때 도메인·이메일을 받아 이 파일을 만든다([server-install.md](server-install.md)).
 
 ## 검사
 
-`sumunjang-server --config FILE --check-config`는 파일을 읽어 검사만 하고 끝낸다(systemd `ExecStartPre`). 서버도 시작할 때 같은 검사를 한다.
+`sumunjang-server --config FILE --check-config`는 파일을 읽어 검사만 하고 끝낸다(systemd `ExecStartPre`, 설치 스크립트의 설치·업데이트 전 검사). 서버도 시작할 때 같은 검사를 한다.
+
+그 밖의 명령줄: `--log-file FILE`(표준 출력 대신 파일에 이어 쓴다. Windows 서비스가 쓴다), `--service`(Windows 서비스 진입점), `--init-admin ID`·`--has-admin`(설치 스크립트가 첫 관리자를 만들 때). 자세히는 `sumunjang-server --help`와 [server-install.md](server-install.md).
 
 | 규칙 | 이유 |
 |---|---|

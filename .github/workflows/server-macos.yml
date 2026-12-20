@@ -1,0 +1,75 @@
+# 배포용 sumunjang-server macOS 유니버설(arm64 + x86_64) 바이너리(웹 콘솔 내장)와 설치 묶음을 만들어 아티팩트로 올린다.
+# 설명은 docs/ci.md, 설치 절차는 docs/server-install.md. 수동 실행만 한다(macOS 분은 10배로 깎인다).
+#
+#   gh workflow run server-macos -R <저장소> --ref main
+#   gh run download <run-id> -R <저장소> -n sumunjang-server-macos-universal -D sumunjang-server
+#   cd sumunjang-server && sudo bash install.sh install --domain mesh.example.com --email ops@example.com
+name: server-macos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: "1.96.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: build (macos universal, sumunjang-server)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 웹 콘솔
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build -w console
+      - name: cargo build (arm64, x86_64) → lipo
+        run: |
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p sumunjang-server --target "$t"
+          done
+          mkdir -p dist
+          lipo -create -output dist/sumunjang-server \
+            target/aarch64-apple-darwin/release/sumunjang-server target/x86_64-apple-darwin/release/sumunjang-server
+          lipo -info dist/sumunjang-server
+          dist/sumunjang-server --version
+      - name: 설치 묶음
+        run: |
+          cp deploy/macos/install.sh dist/
+          (cd dist && shasum -a 256 sumunjang-server > sumunjang-server.sha256 && cat sumunjang-server.sha256)
+      # 이 러너에 launchd 데몬으로 실제 설치해 뜨는지, 관리자 로그인·업데이트·제거가 되는지 본다.
+      - name: 설치 시험
+        run: |
+          set -x
+          export SUMUNJANG_ADMIN_PASSWORD="Ci-$(openssl rand -hex 8)"
+          sudo --preserve-env=SUMUNJANG_ADMIN_PASSWORD bash dist/install.sh install \
+            --domain ci.example.com --cert none --listen 127.0.0.1:4719 --stun none --admin ops
+          sudo launchctl print system/dev.sumunjang.server | grep 'state = running'
+          curl -fsS -o /dev/null http://127.0.0.1:4719/
+          printf '{"username":"ops","password":"%s"}' "$SUMUNJANG_ADMIN_PASSWORD" \
+            | curl -fsS -o /dev/null -H 'content-type: application/json' --data-binary @- http://127.0.0.1:4719/api/admin/login
+          sudo bash dist/install.sh update
+          sudo bash /Library/SumunjangServer/install.sh uninstall --purge
+          ! sudo launchctl print system/dev.sumunjang.server >/dev/null 2>&1
+          test ! -e /Library/SumunjangServer
+      - name: 실패 때 서비스 로그
+        if: failure()
+        run: sudo tail -n 100 /Library/Logs/SumunjangServer/sumunjang-server.log || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sumunjang-server-macos-universal
+          path: dist/
+          retention-days: 14

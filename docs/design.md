@@ -355,7 +355,7 @@ sequenceDiagram
 - 평문 `listen`에는 모든 경로가 걸리므로, `edge`를 쓰면 루프백만 허용한다(SSH 터널·비상 접속). 설정 검사: `sumunjang-server --check-config`.
 - ACME는 TLS-ALPN-01. 네트워크 없이 가짜 ACME CA로 발급·저장·재사용을 확인한다(`crates/server/mesh-edge/tests/acme_fake.rs`). 스테이징에서 운영으로 디렉터리를 바꾸면 저장된 인증서를 버리고 새로 받는다.
 - 메시 주소 풀과 서버 메시 주소(tailnet 리스너)는 설정으로 바꿀 수 있다([server-config.md](server-config.md)). 위 표의 `100.64.0.1`은 기본값 기준이다.
-- 배포 예시(systemd 유닛, 설치·백업 스크립트, 설정 예시)는 `deploy/linux/`에 있다.
+- 배포 예시(systemd 유닛, 설치·백업 스크립트, 설정 예시)는 `deploy/linux/`에 있다. macOS(launchd)·Windows(서비스) 설치 스크립트는 `deploy/macos/`, `deploy/windows/`에 있다([server-install.md](server-install.md)).
 
 **메모리 예산**: `sumunjang-server` 하나로 80MB 이하(설계 목표). macOS arm64 release 빌드에서 모든 모듈을 붙인 유휴 RSS는 약 34MB, 바이너리는 9.2MB(콘솔 미포함 빌드)였다. 기기를 붙인 부하 측정과 Linux 측정은 아직이다.
 
@@ -546,7 +546,7 @@ sumunjang/
 │   ├── app/                   클라이언트 화면
 │   └── sso/                   사용자용 SSO 화면 (빌드하면 mesh-identity의 sso_ui.html)
 ├── installer/                 Windows 설치 파일, macOS pkg, Linux mesh-agent 유닛
-├── deploy/linux/              서버 배포 예시
+├── deploy/{linux,macos,windows,docker}/  서버 설치 스크립트(systemd·launchd·Windows 서비스·Docker)
 ├── ci/                        clippy 기준선
 └── docs/
 ```

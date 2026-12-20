@@ -1,9 +1,16 @@
 use sumunjang_server::{config::ServerConfig, Server};
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use tracing::{info, warn};
 
-const USAGE: &str = "sumunjang-server [--config <mesh-server.json>] [--listen <IP:PORT>] [--data-dir <DIR>] [--public-url <URL>] [--check-config]";
+#[cfg(windows)]
+mod win_service;
+
+const USAGE: &str = "sumunjang-server [--config <mesh-server.json>] [--listen <IP:PORT>] [--data-dir <DIR>] [--public-url <URL>] [--log-file <FILE>] [--check-config]
+  --init-admin <아이디>  첫 관리자(SUPER_ADMIN)를 만들고 끝낸다. 비밀번호는 표준 입력 첫 줄에서 읽는다(설치 프로그램용).
+  --has-admin           관리자가 이미 있으면 종료 코드 0, 없으면 3(설치 프로그램용).
+  --service             Windows 서비스(SCM)로 실행한다(Windows 전용, 서비스 등록 때만 쓴다).";
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     let eq = format!("{name}=");
@@ -16,8 +23,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
     })
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--help") {
         println!("{USAGE}");
@@ -28,27 +34,9 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let _ = rustls::crypto::ring::default_provider().install_default();
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                "sumunjang_server=info,mesh_identity=info,sumunjang_auth_server=info,tower_http=info".into()
-            }),
-        )
-        .init();
+    init_logging(arg(&args, "--log-file"))?;
 
-    let mut config = match arg(&args, "--config") {
-        Some(p) => ServerConfig::load(&PathBuf::from(p))?,
-        None => ServerConfig::default(),
-    };
-    if let Some(v) = arg(&args, "--listen") {
-        config.listen = v.parse().map_err(|e| anyhow::anyhow!("--listen {v}: {e}"))?;
-    }
-    if let Some(v) = arg(&args, "--data-dir") {
-        config.data_dir = v.into();
-    }
-    if let Some(v) = arg(&args, "--public-url") {
-        config.public_url = Some(v);
-    }
+    let config = load_config(&args)?;
 
     // 배포 전 확인용: 설정을 읽고 검사만 한 뒤 끝낸다(파일·포트는 건드리지 않는다).
     if args.iter().any(|a| a == "--check-config") {
@@ -56,7 +44,94 @@ async fn main() -> anyhow::Result<()> {
         println!("설정 정상");
         return Ok(());
     }
+    if args.iter().any(|a| a == "--has-admin") {
+        let id_dir = config.identity_dir();
+        let yes = mesh_identity::has_admin(id_dir.join("sso-config.json"), id_dir.join("sso.db").to_string_lossy().into_owned())?;
+        println!("{}", if yes { "관리자 있음" } else { "관리자 없음" });
+        std::process::exit(if yes { 0 } else { 3 });
+    }
+    if let Some(user) = arg(&args, "--init-admin") {
+        return init_admin(&config, &user);
+    }
+    if args.iter().any(|a| a == "--service") {
+        #[cfg(windows)]
+        return win_service::run(config);
+        #[cfg(not(windows))]
+        anyhow::bail!("--service는 Windows에서만 씁니다");
+    }
 
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(serve(config, shutdown_signal()))
+}
+
+/// 로그: 기본은 표준 출력. `--log-file`이면 그 파일에 이어 쓴다(Windows 서비스처럼 표준 출력이 없을 때).
+fn init_logging(log_file: Option<String>) -> anyhow::Result<()> {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        "sumunjang_server=info,mesh_identity=info,sumunjang_auth_server=info,tower_http=info".into()
+    });
+    let builder = tracing_subscriber::fmt().with_env_filter(filter);
+    match log_file {
+        Some(path) => {
+            let path = PathBuf::from(path);
+            if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                std::fs::create_dir_all(dir)?;
+            }
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .map_err(|e| anyhow::anyhow!("로그 파일 {}: {e}", path.display()))?;
+            builder.with_ansi(false).with_writer(std::sync::Mutex::new(file)).init();
+        }
+        None => builder.init(),
+    }
+    Ok(())
+}
+
+fn load_config(args: &[String]) -> anyhow::Result<ServerConfig> {
+    let mut config = match arg(args, "--config") {
+        Some(p) => ServerConfig::load(&PathBuf::from(p))?,
+        None => ServerConfig::default(),
+    };
+    if let Some(v) = arg(args, "--listen") {
+        config.listen = v.parse().map_err(|e| anyhow::anyhow!("--listen {v}: {e}"))?;
+    }
+    if let Some(v) = arg(args, "--data-dir") {
+        config.data_dir = v.into();
+    }
+    if let Some(v) = arg(args, "--public-url") {
+        config.public_url = Some(v);
+    }
+    Ok(config)
+}
+
+/// 설치 프로그램이 받은 아이디·비밀번호로 첫 관리자를 만든다. 비밀번호는 명령줄·환경 변수가 아니라 표준 입력으로 받는다
+/// (프로세스 목록·셸 기록에 남지 않게). 서버를 멈춘 상태에서, 서비스와 같은 계정으로 실행한다(파일 소유자를 맞추려고).
+fn init_admin(config: &ServerConfig, user: &str) -> anyhow::Result<()> {
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    let password = line.trim_end_matches(['\r', '\n']);
+    anyhow::ensure!(!password.is_empty(), "비밀번호를 표준 입력으로 주세요");
+    let id_dir = config.identity_dir();
+    std::fs::create_dir_all(&id_dir)?;
+    match mesh_identity::install_admin(
+        id_dir.join("sso-config.json"),
+        id_dir.join("sso.db").to_string_lossy().into_owned(),
+        user,
+        password,
+    )? {
+        mesh_identity::InstallAdmin::Created(u) => println!("관리자 '{u}'를 만들었습니다"),
+        mesh_identity::InstallAdmin::AlreadyExists(ids) => {
+            println!("관리자가 이미 있어 바꾸지 않았습니다: {}", ids.join(", "))
+        }
+    }
+    Ok(())
+}
+
+/// 서버를 띄우고 `shutdown`이 끝나면 연결을 정리하고 돌아온다.
+pub(crate) async fn serve(config: ServerConfig, shutdown: impl Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
     let server = Server::build(config).await?;
     let addr = server.config.listen;
 
@@ -82,7 +157,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, server.router().into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(shutdown)
         .await?;
     if let Some(h) = edge {
         h.shutdown().await;
@@ -92,7 +167,7 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Ctrl+C(SIGINT) 또는 SIGTERM(systemd 중지)을 기다린다.
+/// Ctrl+C(SIGINT) 또는 SIGTERM(systemd·launchd 중지)을 기다린다.
 async fn shutdown_signal() {
     #[cfg(unix)]
     {

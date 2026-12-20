@@ -1,6 +1,6 @@
 # CI (GitHub Actions)
 
-워크플로는 `.github/workflows/`에 있다. 시험용 `rust`·`term`·`web` 셋과, 빌드 산출물을 만드는 수동 워크플로 `server-linux`·`windows-setup`이다. 시크릿은 쓰지 않고, 서명·릴리스는 넣지 않는다([installer.md](installer.md)).
+워크플로는 `.github/workflows/`에 있다. 시험용 `rust`·`term`·`web` 셋과, 빌드 산출물을 만드는 수동 워크플로 `server-linux`·`server-macos`·`server-windows`·`windows-setup`이다. 시크릿은 쓰지 않고, 서명·릴리스는 넣지 않는다([installer.md](installer.md)).
 
 ## 1. 워크플로와 잡
 
@@ -12,13 +12,15 @@
 | `rust` | `build (linux arm64, …)` | `ubuntu-24.04-arm` | `cargo build -p sumunjang-server -p mesh-agent`(디버그) | 12~15분 / 4~6분 |
 | `term` | `test·clippy (linux)` | `ubuntu-24.04` | `crates/term`에서 `cargo test --workspace`, clippy 경고 수 확인 | 5~8분 / 2~4분 |
 | `web` | `build·check·vitest` | `ubuntu-24.04` | `npm ci && npm run build && npm run check && npx vitest run` | 2~4분 |
-| `server-linux`(수동) | `build (linux x86_64, …)` | `ubuntu-24.04` | `deploy/linux/Dockerfile.build`로 배포용 `sumunjang-server`(콘솔 내장, 릴리스)를 만들어 아티팩트 `sumunjang-server-linux-x86_64`로 올린다. docker가 없는 개발 PC에서 쓴다 | 15~25분 |
+| `server-linux`(수동) | `build (linux x86_64, …)` | `ubuntu-24.04` | `deploy/linux/Dockerfile.build`로 배포용 `sumunjang-server`(콘솔 내장, 릴리스)를 만들고, `deploy/linux/install.sh`로 러너에 실제 설치·업데이트·제거해 본 뒤 설치 묶음을 아티팩트 `sumunjang-server-linux-x86_64`로 올린다. 이어 Docker 실행 이미지(`--target runtime`)를 만들어 환경 변수로 관리자를 만들고 다시 시작하는 시험을 한 뒤 `sumunjang-server-docker-image`(docker save)로 올리고, 입력 `push_image`가 켜져 있으면 GHCR에 올린다(`packages: write`). docker가 없는 개발 PC에서 쓴다 | 15~25분 |
+| `server-macos`(수동) | `build (macos universal, …)` | `macos-15` | arm64·x86_64 릴리스를 `lipo`로 합치고, `deploy/macos/install.sh`로 launchd 데몬 설치·제거를 시험한 뒤 아티팩트 `sumunjang-server-macos-universal`로 올린다(분 10배) | — |
+| `server-windows`(수동) | `build (windows x64, …)` | `windows-2025` | 릴리스(MSVC)를 만들고, Windows PowerShell 5.1로 `deploy/windows/install.ps1`을 돌려 서비스 등록·시작·재시작·제거를 시험한 뒤 아티팩트 `sumunjang-server-windows-x64`로 올린다 | — |
 | `windows-setup`(수동) | `build (windows x64 setup)` | `windows-2025` | `installer/windows/build-setup.ps1`로 서명 없는 Windows 설치 파일을 만들어 아티팩트로 올린다(입력 `server_url`) | — |
 
 시간은 저장소 크기와 의존성으로 어림한 값이다. 실제 값은 원격에서 처음 돌린 뒤 이 표를 고친다.
 
 ### Windows 범위
-- 서버 crate(`mesh-*`, `sumunjang-server`)는 Linux에서만 돈다([design.md](design.md) 1장). Windows에서는 `mesh-proto`, `mesh-common`, `mesh-store`, `platform`, `engine-mesh`, `mesh-vault`, `mesh-agent`, `mesh-tray-agent`, `sumunjang-app`만 `cargo test`한다. `mesh-tray-agent`는 Windows에서만 빌드되는 Win32 앱이라 여기서만 검사된다.
+- 서버 crate(`mesh-*`, `sumunjang-server`)의 운영 대상은 Linux다([design.md](design.md) 1장). macOS·Windows에도 서비스로 설치할 수 있지만([server-install.md](server-install.md)) 그 OS에서는 `server-macos`·`server-windows`의 빌드와 설치 시험만 하고 `cargo test`는 돌리지 않는다. Windows에서는 `mesh-proto`, `mesh-common`, `mesh-store`, `platform`, `engine-mesh`, `mesh-vault`, `mesh-agent`, `mesh-tray-agent`, `sumunjang-app`만 `cargo test`한다. `mesh-tray-agent`는 Windows에서만 빌드되는 Win32 앱이라 여기서만 검사된다.
 - clippy는 Windows에서 돌리지 않는다(분 배수 2배, 기준선을 OS마다 따로 둬야 함).
 
 ### Linux arm64 판단

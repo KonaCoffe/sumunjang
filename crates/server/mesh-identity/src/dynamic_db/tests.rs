@@ -411,6 +411,26 @@ fn test_bootstrap_admin_uses_operator_supplied_password_without_returning_it() {
 }
 
 #[test]
+fn test_install_admin_creates_chosen_admin_once() {
+    let (engine, temp_path) = create_test_engine("install-admin");
+    clear_users(&engine);
+    // 정책에 어긋나는 비밀번호·아이디는 거부한다.
+    assert!(engine.install_admin("ops", "short").is_err());
+    assert!(engine.install_admin("bad id", "Chosen-Passw0rd").is_err());
+    assert_eq!(engine.install_admin("ops", "Chosen-Passw0rd").unwrap(), InstallAdmin::Created("ops".into()));
+    let rec = engine.authenticate_admin("ops", "Chosen-Passw0rd").expect("설치 때 고른 비밀번호로 로그인");
+    assert_eq!(rec.role, "SUPER_ADMIN");
+    assert!(!rec.require_password_change);
+    assert!(!engine.is_initial_admin_password());
+    // 첫 시작 보호는 관리자가 있으니 아무것도 만들지 않는다.
+    assert!(engine.ensure_bootstrap_admin(None).unwrap().is_none());
+    // 다시 실행해도 덮지 않는다.
+    assert_eq!(engine.install_admin("other", "Another-Passw0rd").unwrap(), InstallAdmin::AlreadyExists(vec!["ops".into()]));
+    assert!(engine.authenticate_admin("other", "Another-Passw0rd").is_err());
+    let _ = std::fs::remove_file(temp_path);
+}
+
+#[test]
 fn test_bootstrap_admin_leaves_a_normal_user_named_admin_alone() {
     let (engine, temp_path) = create_test_engine("bootstrap-collide");
     clear_users(&engine);

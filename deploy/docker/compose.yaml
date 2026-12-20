@@ -1,0 +1,36 @@
+# sumunjang-server를 Docker Compose로 돌리는 예시. 절차: docs/server-install.md 8장.
+#
+#   cat > .env <<'EOF'
+#   SUMUNJANG_DOMAIN=mesh.example.com
+#   SUMUNJANG_EMAIL=ops@example.com
+#   SUMUNJANG_ADMIN_USER=admin
+#   SUMUNJANG_ADMIN_PASSWORD=<관리자 비밀번호>
+#   EOF
+#   chmod 600 .env && docker compose up -d && docker compose logs -f
+#
+# 관리자는 데이터 볼륨에 관리자가 아직 없을 때 한 번만 만든다. 만든 뒤에는 .env에서 SUMUNJANG_ADMIN_PASSWORD 줄을 지우고
+# `docker compose up -d`로 컨테이너를 다시 만들면 컨테이너 설정(docker inspect)에도 남지 않는다.
+services:
+  sumunjang-server:
+    image: ${SUMUNJANG_IMAGE:-ghcr.io/konnacoffe/sumunjang-server:latest}
+    restart: unless-stopped
+    environment:
+      SUMUNJANG_DOMAIN: ${SUMUNJANG_DOMAIN:?SUMUNJANG_DOMAIN을 주세요}
+      SUMUNJANG_EMAIL: ${SUMUNJANG_EMAIL:-}
+      SUMUNJANG_CERT: ${SUMUNJANG_CERT:-acme}
+      SUMUNJANG_ADMIN_USER: ${SUMUNJANG_ADMIN_USER:-admin}
+      SUMUNJANG_ADMIN_PASSWORD: ${SUMUNJANG_ADMIN_PASSWORD:-}
+    ports:
+      - "443:443/tcp"
+      - "80:80/tcp"
+      - "3478:3478/udp"
+    volumes:
+      - sumunjang-data:/var/lib/sumunjang
+    read_only: true
+    tmpfs:
+      - /tmp
+    # 1GB 게이트웨이 보호(설계 3.9): systemd unit의 MemoryMax와 같은 값.
+    mem_limit: 300m
+
+volumes:
+  sumunjang-data:

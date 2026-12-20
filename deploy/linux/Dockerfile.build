@@ -6,6 +6,9 @@
 #     --target export --output type=local,dest=dist .
 #   → dist/sumunjang-server
 #
+# 실행 이미지(Docker로 서버를 돌릴 때, docs/server-install.md 8장):
+#   docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build --target runtime -t sumunjang-server .
+#
 # glibc 호환: bookworm(glibc 2.36)에서 빌드해 Ubuntu 24.04 이상, Debian 12 이상, Oracle Linux 10·Rocky 10에서 돈다.
 # 대상 서버에서 `ldd --version`으로 2.36 이상인지 확인한다. bullseye는 지원이 끝나 보안 저장소 패키지가 404를 낸다(2026-12 확인).
 
@@ -34,3 +37,25 @@ RUN cargo build --release --locked -p sumunjang-server \
 # ── 내보내기: 바이너리 하나만 ──
 FROM scratch AS export
 COPY --from=rust /sumunjang-server /sumunjang-server
+
+# ── 실행 이미지: Docker로 서버를 돌린다. 설정·첫 관리자는 환경 변수로(deploy/docker/entrypoint.sh) ──
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata libcap2-bin \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home-dir /var/lib/sumunjang --shell /usr/sbin/nologin sumunjang \
+    && install -d -m 0700 -o sumunjang -g sumunjang /var/lib/sumunjang \
+    && install -d -m 0755 /etc/sumunjang
+COPY --from=rust /sumunjang-server /usr/local/bin/sumunjang-server
+COPY deploy/docker/entrypoint.sh /usr/local/bin/sumunjang-entrypoint
+# 443·80을 root 없이 연다.
+RUN chmod 0755 /usr/local/bin/sumunjang-entrypoint \
+    && setcap cap_net_bind_service=+ep /usr/local/bin/sumunjang-server \
+    && apt-get purge -y libcap2-bin && apt-get autoremove -y
+USER sumunjang
+WORKDIR /var/lib/sumunjang
+ENV TZ=Asia/Seoul \
+    RUST_LOG=sumunjang_server=info,mesh_identity=info,mesh_edge=info,mesh_control=info,tower_http=warn
+VOLUME ["/var/lib/sumunjang"]
+EXPOSE 443/tcp 80/tcp 3478/udp 4000/tcp
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/sumunjang-entrypoint"]

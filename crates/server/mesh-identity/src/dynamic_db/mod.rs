@@ -22,7 +22,7 @@ use tracing::info;
 use uuid::Uuid;
 
 pub(crate) mod accounts;
-pub use accounts::{admin_role_of, with_admin_role, ROLE_SUPER_ADMIN};
+pub use accounts::{admin_role_of, with_admin_role, InstallAdmin, ROLE_SUPER_ADMIN};
 mod defaults;
 mod helpers;
 mod scim_store;
