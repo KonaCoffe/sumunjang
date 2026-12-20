@@ -56,7 +56,7 @@ jobs:
           set -x
           export SUMUNJANG_ADMIN_PASSWORD="Ci-$(openssl rand -hex 8)"
           sudo --preserve-env=SUMUNJANG_ADMIN_PASSWORD bash dist/install.sh install \
-            --domain ci.example.com --cert none --listen 127.0.0.1:4719 --stun none --admin ops
+            --domain ci.example.com --cert none --listen 127.0.0.1:4719 --stun none --mesh-pool random --admin ops
           sudo launchctl print system/dev.sumunjang.server | grep 'state = running'
           curl -fsS -o /dev/null http://127.0.0.1:4719/
           printf '{"username":"ops","password":"%s"}' "$SUMUNJANG_ADMIN_PASSWORD" \

@@ -54,7 +54,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:SUMUNJANG_ADMIN_PASSWORD = 'Ci-' + [guid]::NewGuid().ToString('N').Substring(0, 16)
-          .\dist\install.ps1 install -Domain ci.example.com -Cert none -Listen 127.0.0.1:4719 -Stun none -Admin ops
+          .\dist\install.ps1 install -Domain ci.example.com -Cert none -Listen 127.0.0.1:4719 -Stun none -MeshPool random -Admin ops
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '서비스가 돌지 않습니다' }
           Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4719/ | Out-Null
           $body = @{ username = 'ops'; password = $env:SUMUNJANG_ADMIN_PASSWORD } | ConvertTo-Json

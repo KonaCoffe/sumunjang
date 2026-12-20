@@ -16,6 +16,8 @@
 #   --https-bind IP:PORT self-signed 공개 리스너(기본 0.0.0.0:443)
 #   --listen IP:PORT     평문 리스너(기본 127.0.0.1:4000)
 #   --stun IP:PORT|none  STUN(UDP) 리스너(기본 0.0.0.0:3478)
+#   --mesh-pool CIDR|random  기기에 줄 메시 IPv4 대역(기본: 묻는다. 화면이 없으면 random).
+#                        random은 Tailscale 특수 대역을 피한 100.65~100.127 중 /16 하나. 서버 자신은 첫 주소(.0.1)
 #   --acme-staging       Let's Encrypt 스테이징으로 먼저 확인한다
 #   --admin ID           첫 관리자 아이디(기본: 묻는다, 그냥 Enter면 admin). 비밀번호는 화면에서 두 번 묻는다.
 #                        자동화: 환경 변수 SUMUNJANG_ADMIN_USER(아이디), SUMUNJANG_ADMIN_PASSWORD(비밀번호)
@@ -44,6 +46,7 @@ ask_secret() { local p="$1" v; printf '%s' "$p" >/dev/tty; IFS= read -rs v </dev
 loaded() { launchctl print "system/$LABEL" >/dev/null 2>&1; }
 
 BINARY="" URL="" SHA="" DOMAIN="" EMAIL="" CERT=acme HTTPS_BIND=0.0.0.0:443 LISTEN=127.0.0.1:4000 STUN=0.0.0.0:3478
+MESH_POOL="${SUMUNJANG_MESH_POOL:-}" POOL="" POOL_HOST=""
 STAGING=0 ADMIN="${SUMUNJANG_ADMIN_USER:-}" START=1 PURGE=0
 parse_args() {
   while [ $# -gt 0 ]; do
@@ -57,6 +60,7 @@ parse_args() {
       --https-bind) HTTPS_BIND="${2:?}"; shift 2;;
       --listen) LISTEN="${2:?}"; shift 2;;
       --stun) STUN="${2:?}"; shift 2;;
+      --mesh-pool) MESH_POOL="${2:?}"; shift 2;;
       --acme-staging) STAGING=1; shift;;
       --admin) ADMIN="${2:?}"; shift 2;;
       --no-start) START=0; shift;;
@@ -98,12 +102,56 @@ put_binary() {
   mv -f "$BIN.new" "$BIN"
 }
 
+# 메시 IPv4 대역. random이면 100.65~100.127 중 /16 하나를 고른다. Tailscale의 특수 대역
+# (100.100.100.0/24 MagicDNS, 100.115.92.0/23 ChromeOS)과 Headscale·sumunjang 기본 시작점(100.64.0.0/16)은 피한다.
+random_pool() {
+  local o
+  while :; do
+    o=$(( 65 + $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 63 ))
+    [ "$o" != 100 ] && [ "$o" != 115 ] && break
+  done
+  echo "100.$o.0.0/16"
+}
+
+# CIDR을 검사해 POOL(네트워크/길이)과 POOL_HOST(첫 주소, 서버 자신의 메시 주소)를 정한다.
+parse_pool() {
+  local c="$1" a b x d n ip mask net end
+  [[ "$c" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$ ]] \
+    || die "메시 대역 형식이 올바르지 않습니다: $c (예: 100.87.0.0/16 또는 random)"
+  a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} x=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]} n=${BASH_REMATCH[5]}
+  [ "$a" -le 255 ] && [ "$b" -le 255 ] && [ "$x" -le 255 ] && [ "$d" -le 255 ] || die "메시 대역 주소가 올바르지 않습니다: $c"
+  [ "$n" -ge 10 ] && [ "$n" -le 24 ] || die "메시 대역 길이는 /10 ~ /24로 주세요: $c"
+  ip=$(( (a << 24) | (b << 16) | (x << 8) | d ))
+  mask=$(( (0xFFFFFFFF << (32 - n)) & 0xFFFFFFFF ))
+  net=$(( ip & mask )); end=$(( net | (~mask & 0xFFFFFFFF) ))
+  [ "$net" -eq "$ip" ] || die "메시 대역은 네트워크 주소로 주세요: $c (예: $(ip4 $net)/$n)"
+  # 100.100.100.0/24(MagicDNS), 100.115.92.0/23(ChromeOS)
+  if { [ "$net" -le $(( 0x64646400 + 255 )) ] && [ "$end" -ge $(( 0x64646400 )) ]; } \
+    || { [ "$net" -le $(( 0x64735C00 + 511 )) ] && [ "$end" -ge $(( 0x64735C00 )) ]; }; then
+    echo "경고: $c 는 Tailscale 특수 대역(100.100.100.0/24, 100.115.92.0/23)과 겹칩니다. 같은 기기에 Tailscale이 있으면 다른 대역을 쓰세요" >&2
+  fi
+  POOL="$(ip4 $net)/$n"; POOL_HOST="$(ip4 $(( net + 1 )))"
+}
+ip4() { echo "$(( ($1 >> 24) & 255 )).$(( ($1 >> 16) & 255 )).$(( ($1 >> 8) & 255 )).$(( $1 & 255 ))"; }
+
+choose_pool() {
+  if [ -z "$MESH_POOL" ] && have_tty; then
+    local rec; rec="$(random_pool)"
+    echo "메시 대역: 기기에 줄 IPv4 대역입니다. 추천값은 Tailscale 특수 대역과 겹치지 않게 임의로 고른 /16입니다." >/dev/tty
+    MESH_POOL="$(ask "메시 대역 [$rec]: ")"
+    [ -n "$MESH_POOL" ] || MESH_POOL="$rec"
+  fi
+  [ -z "$MESH_POOL" ] || [ "$MESH_POOL" = random ] && MESH_POOL="$(random_pool)"
+  parse_pool "$MESH_POOL"
+}
+
 write_config() {
   if [ -z "$DOMAIN" ]; then
     have_tty || die "--domain이 필요합니다"
     DOMAIN="$(ask '게이트웨이 도메인(예: mesh.example.com): ')"
   fi
   [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || die "도메인 형식이 올바르지 않습니다: $DOMAIN"
+  choose_pool
   local edge="" stun=""
   [ "$STUN" != none ] && stun="
   \"stun_listen\": \"$STUN\","
@@ -118,7 +166,7 @@ write_config() {
       edge=",
   \"edge\": {
     \"public_bind\": \"0.0.0.0:443\",
-    \"tailnet_bind\": \"100.100.0.1:443\",
+    \"tailnet_bind\": \"$POOL_HOST:443\",
     \"http_redirect_bind\": \"0.0.0.0:80\",
     \"cert\": {
       \"mode\": \"acme\",
@@ -143,14 +191,14 @@ write_config() {
   "public_url": "https://$DOMAIN",
   "data_dir": "$DATA",$stun
   "control": {
-    "ipv4_pool": "100.100.0.0/16",
+    "ipv4_pool": "$POOL",
     "ipv6_prefix": "fd7a:115c:a1e1::/48",
-    "reserved_ipv4": ["100.100.0.1"]
+    "reserved_ipv4": ["$POOL_HOST"]
   }$edge
 }
 EOF
   chmod 0600 "$tmp"; mv -f "$tmp" "$CONF"
-  echo "설정을 만들었습니다: $CONF"
+  echo "설정을 만들었습니다: $CONF (메시 대역 $POOL, 서버 메시 주소 $POOL_HOST)"
 }
 
 # 관리자가 아직 없을 때만 만든다(업데이트·재설치에서는 묻지 않는다). 비밀번호는 표준 입력으로만 넘긴다.
@@ -306,6 +354,6 @@ case "$ACTION" in
   update) update_all "$@";;
   uninstall) uninstall_all "$@";;
   status) launchctl print "system/$LABEL" 2>/dev/null | grep -E 'state =|pid =|last exit' || echo "$LABEL 없음";;
-  -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//';;
+  -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//';;
   *) echo "사용법: install.sh install|update|uninstall|status (도움말: --help)" >&2; exit 2;;
 esac

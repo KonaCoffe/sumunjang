@@ -37,6 +37,8 @@ param(
     [string]$Listen = '127.0.0.1:4000',
     # STUN(UDP) 리스너. 'none'이면 열지 않는다.
     [string]$Stun = '0.0.0.0:3478',
+    # 기기에 줄 메시 IPv4 대역(CIDR) 또는 random. 없으면 묻는다(추천값은 Tailscale 특수 대역을 피한 임의 /16).
+    [string]$MeshPool = $env:SUMUNJANG_MESH_POOL,
     [switch]$AcmeStaging,
     # 첫 관리자 아이디(없으면 묻는다, 기본 admin). 자동화: 환경 변수 SUMUNJANG_ADMIN_USER, SUMUNJANG_ADMIN_PASSWORD
     [string]$Admin = $env:SUMUNJANG_ADMIN_USER,
@@ -106,16 +108,54 @@ function Read-Plain([string]$prompt) {
     try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
 }
 
+# 메시 IPv4 대역. random이면 100.65~100.127 중 /16 하나를 고른다. Tailscale의 특수 대역
+# (100.100.100.0/24 MagicDNS, 100.115.92.0/23 ChromeOS)과 Headscale·sumunjang 기본 시작점(100.64.0.0/16)은 피한다.
+function Get-RandomPool {
+    $o = 65..127 | Where-Object { $_ -ne 100 -and $_ -ne 115 } | Get-Random
+    return "100.$o.0.0/16"
+}
+
+function ConvertTo-Ip4([uint32]$v) { return '{0}.{1}.{2}.{3}' -f (($v -shr 24) -band 255), (($v -shr 16) -band 255), (($v -shr 8) -band 255), ($v -band 255) }
+
+# CIDR을 검사해 @(대역, 서버 메시 주소)를 돌려준다.
+function Resolve-Pool([string]$c) {
+    if ($c -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/(\d{1,2})$') { throw "메시 대역 형식이 올바르지 않습니다: $c (예: 100.87.0.0/16 또는 random)" }
+    $o = 1..4 | ForEach-Object { [int]$Matches[$_] }
+    $n = [int]$Matches[5]
+    if (($o | Where-Object { $_ -gt 255 })) { throw "메시 대역 주소가 올바르지 않습니다: $c" }
+    if ($n -lt 10 -or $n -gt 24) { throw "메시 대역 길이는 /10 ~ /24로 주세요: $c" }
+    [uint64]$ip = ([uint64]$o[0] -shl 24) + ([uint64]$o[1] -shl 16) + ([uint64]$o[2] -shl 8) + [uint64]$o[3]
+    [uint64]$size = [uint64]1 -shl (32 - $n)
+    [uint64]$net = $ip - ($ip % $size)
+    if ($net -ne $ip) { throw "메시 대역은 네트워크 주소로 주세요: $c (예: $(ConvertTo-Ip4 $net)/$n)" }
+    $end = $net + $size - 1
+    foreach ($r in @(@(0x64646400, 256), @(0x64735C00, 512))) {
+        if ($net -le ($r[0] + $r[1] - 1) -and $end -ge $r[0]) {
+            Write-Warning "$c 는 Tailscale 특수 대역(100.100.100.0/24, 100.115.92.0/23)과 겹칩니다. 같은 기기에 Tailscale이 있으면 다른 대역을 쓰세요"
+        }
+    }
+    return @("$(ConvertTo-Ip4 $net)/$n", (ConvertTo-Ip4 ($net + 1)))
+}
+
 function Write-Config {
     if (-not $Domain) { $script:Domain = Read-Host '게이트웨이 도메인(예: mesh.example.com)' }
     if ($Domain -notmatch '^[A-Za-z0-9.-]+$') { throw "도메인 형식이 올바르지 않습니다: $Domain" }
+    if (-not $MeshPool -and [Console]::IsInputRedirected) { $script:MeshPool = 'random' }
+    if (-not $MeshPool) {
+        $rec = Get-RandomPool
+        Write-Host '메시 대역: 기기에 줄 IPv4 대역입니다. 추천값은 Tailscale 특수 대역과 겹치지 않게 임의로 고른 /16입니다.'
+        $script:MeshPool = Read-Host "메시 대역 [$rec]"
+        if (-not $MeshPool) { $script:MeshPool = $rec }
+    }
+    if ($MeshPool -eq 'random') { $script:MeshPool = Get-RandomPool }
+    $pool, $poolHost = Resolve-Pool $MeshPool
     $cfg = [ordered]@{
         listen     = $Listen
         public_url = "https://$Domain"
         data_dir   = $DataDir
     }
     if ($Stun -ne 'none') { $cfg.stun_listen = $Stun }
-    $cfg.control = [ordered]@{ ipv4_pool = '100.100.0.0/16'; ipv6_prefix = 'fd7a:115c:a1e1::/48'; reserved_ipv4 = @('100.100.0.1') }
+    $cfg.control = [ordered]@{ ipv4_pool = $pool; ipv6_prefix = 'fd7a:115c:a1e1::/48'; reserved_ipv4 = @($poolHost) }
     switch ($Cert) {
         'acme' {
             if (-not $Email) { $script:Email = Read-Host '인증서 연락 이메일' }
@@ -123,7 +163,7 @@ function Write-Config {
             $dir = if ($AcmeStaging) { 'lets_encrypt_staging' } else { 'lets_encrypt' }
             $cfg.edge = [ordered]@{
                 public_bind        = '0.0.0.0:443'
-                tailnet_bind       = '100.100.0.1:443'
+                tailnet_bind       = "${poolHost}:443"
                 http_redirect_bind = '0.0.0.0:80'
                 cert               = [ordered]@{ mode = 'acme'; acme = [ordered]@{ domains = @($Domain); contact = @("mailto:$Email"); directory = $dir; accept_tos = $true } }
                 hsts               = @{ enabled = $false }
@@ -139,7 +179,7 @@ function Write-Config {
     }
     # BOM 없는 UTF-8(서버의 JSON 읽기가 BOM을 받지 않는다).
     [IO.File]::WriteAllText($Conf, ($cfg | ConvertTo-Json -Depth 8), (New-Object Text.UTF8Encoding $false))
-    Log "설정을 만들었습니다: $Conf"
+    Log "설정을 만들었습니다: $Conf (메시 대역 $pool, 서버 메시 주소 $poolHost)"
 }
 
 function Init-Admin {
