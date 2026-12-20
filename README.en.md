@@ -137,7 +137,7 @@ Tests and checks are listed in [CONTRIBUTING.en.md](CONTRIBUTING.en.md#developme
 ## Contributing
 
 Please read [CONTRIBUTING.en.md](CONTRIBUTING.en.md) before opening a pull request. Report security issues privately
-as described in [SECURITY.en.md](SECURITY.en.md). Issues and pull requests are written in Korean.
+as described in [SECURITY.en.md](SECURITY.en.md). Issues and pull requests are written in Korean. Please follow the [Code of Conduct](CODE_OF_CONDUCT.en.md).
 
 Branches flow `develop` (development, default) → `release` (release preparation) → `main` (released). Send feature pull requests to `develop`.
 

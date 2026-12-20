@@ -9,6 +9,7 @@ Bug reports, documentation fixes and ideas are all welcome. Please write issues 
 - Unless the change is small, open an issue first so we can agree on its shape.
 - The current behavior is described in [docs/design.md](docs/design.md) (overall) and [docs/frontend-design.md](docs/frontend-design.md) (screens), both in Korean.
   If you change behavior on purpose, update those documents too.
+- All participation follows the [Code of Conduct](CODE_OF_CONDUCT.en.md).
 - Report security issues privately, not in a public issue ([SECURITY.en.md](SECURITY.en.md)).
 - Instructions read by coding agents are in [CLAUDE.md](CLAUDE.md).
 

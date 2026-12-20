@@ -9,6 +9,7 @@
 - 작은 수정이 아니면 먼저 이슈를 열어 바꿀 모양을 맞춰요.
 - 지금 동작은 [docs/design.md](docs/design.md)(전체)와 [docs/frontend-design.md](docs/frontend-design.md)(화면)에 적혀 있어요.
   동작을 일부러 바꾸면 그 문서도 함께 고쳐 주세요.
+- 모든 참여는 [행동 강령](CODE_OF_CONDUCT.md)을 따라요.
 - 보안 문제는 공개 이슈가 아니라 비공개로 알려 주세요([SECURITY.md](SECURITY.md)).
 - 코딩 에이전트에게 맡길 때 읽힐 지침은 [CLAUDE.md](CLAUDE.md)에 있어요.
 

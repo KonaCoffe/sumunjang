@@ -138,7 +138,7 @@ cd apps/sumunjang-app && ../../web/node_modules/.bin/tauri build --debug
 ## 기여하기
 
 PR을 열기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요. 보안 문제는 [SECURITY.md](SECURITY.md)에 적힌 대로
-비공개로 알려 주세요.
+비공개로 알려 주세요. 참여할 때는 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요.
 
 브랜치는 `develop`(개발, 기본) → `release`(릴리스 준비) → `main`(배포)으로 흘러요. 기능 PR은 `develop`으로 보내요.
 
