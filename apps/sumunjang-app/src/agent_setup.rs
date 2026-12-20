@@ -237,9 +237,6 @@ end run"#,
 /// 값은 여기서 검사·정규화한 뒤에만 명령에 넘긴다(따옴표·공백이 들어갈 수 없다).
 pub fn configure(server_url: &str, channel: &str) -> Result<(), SetupError> {
     let url = mesh_agent::config::normalize_server_url(server_url).map_err(|e| SetupError::Invalid(e.to_string()))?;
-    if !url.starts_with("https://") {
-        return Err(SetupError::Invalid("https 주소만 쓸 수 있습니다".into()));
-    }
     if !mesh_proto::update::is_channel_name(channel) {
         return Err(SetupError::Invalid("업데이트 채널 이름이 올바르지 않습니다".into()));
     }
@@ -367,10 +364,10 @@ pub enum SetupError {
 }
 
 /// 관리자 승인 창을 띄우고 서비스를 설치·시작한다. 끝날 때까지 막으므로 `spawn_blocking`에서 부른다.
-/// `server_url`은 https일 때만 넘긴다(agent 설정 파일이 없을 때만 쓰인다).
+/// `server_url`은 http·https일 때만 넘긴다(agent 설정 파일이 없을 때만 쓰인다).
 pub fn install(server_url: &str) -> Result<(), SetupError> {
     let dir = bundled_agent_dir().ok_or(SetupError::Unsupported)?;
-    let url = if server_url.starts_with("https://") { server_url } else { "" };
+    let url = if server_url.starts_with("https://") || server_url.starts_with("http://") { server_url } else { "" };
     install_from(&dir, url)
 }
 
@@ -463,8 +460,7 @@ mod tests {
 
     #[test]
     fn configure_checks_values_before_asking() {
-        assert!(matches!(configure("http://mesh.example.com", "stable"), Err(SetupError::Invalid(_))));
-        assert!(matches!(configure("http://localhost:8080", "stable"), Err(SetupError::Invalid(_))), "앱에서는 https만");
+        assert!(matches!(configure("ftp://mesh.example.com", "stable"), Err(SetupError::Invalid(_))));
         assert!(matches!(configure("https://mesh.example.com", "../x"), Err(SetupError::Invalid(_))));
         assert!(matches!(configure("https://a'b.example", "stable"), Err(SetupError::Invalid(_))));
     }

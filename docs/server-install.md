@@ -61,6 +61,7 @@ powershell -ExecutionPolicy Bypass -File .\sumunjang-server\install.ps1 install 
 | `--binary FILE` | `-Binary` | 스크립트 옆 바이너리 | 설치할 바이너리 |
 | `--url URL` `--sha256 HEX` | `-Url` `-Sha256` | — | 바이너리 내려받기와 해시 확인 |
 | `--domain` | `-Domain` | 묻는다 | `public_url`(`https://도메인`)과 인증서 이름 |
+| `--public-url URL` | `-PublicUrl` | `https://<도메인>` | 사용자·클라이언트가 접속할 주소. IP·http로 둘 때 준다(도메인을 안 주면 이 주소의 호스트를 쓴다). 아래 "IP·http로 설치" |
 | `--email` | `-Email` | 묻는다(acme) | ACME 연락처 |
 | `--cert acme\|self-signed\|none` | `-Cert` | `acme` | `acme`: 443·80을 직접 열고 Let's Encrypt. `self-signed`: `--https-bind`에 자체 서명(앞단 프록시가 그 인증서를 신뢰할 때). `none`: 평문 `--listen`만(앞단 프록시 뒤) |
 | `--https-bind IP:PORT` | `-HttpsBind` | `0.0.0.0:443` | self-signed 공개 리스너 |
@@ -70,6 +71,21 @@ powershell -ExecutionPolicy Bypass -File .\sumunjang-server\install.ps1 install 
 | `--acme-staging` | `-AcmeStaging` | — | Let's Encrypt 스테이징으로 먼저 확인([server-config.md](server-config.md)) |
 | `--admin ID` | `-Admin` | `SUMUNJANG_ADMIN_USER` 또는 묻는다(`admin`) | 첫 관리자 아이디 |
 | `--no-start` | `-NoStart` | — | 등록만 하고 시작하지 않는다 |
+
+### IP·http로 설치 (사내망 전용)
+
+도메인·인증서 없이 사내망 IP와 평문 http로 둘 수 있다.
+
+```bash
+sudo ./install.sh install --cert none --listen 0.0.0.0:4000 --public-url http://192.168.0.10:4000
+```
+
+Windows는 `-Cert none -Listen 0.0.0.0:4000 -PublicUrl http://192.168.0.10:4000`, Docker는 `-e SUMUNJANG_CERT=none -e SUMUNJANG_PUBLIC_URL=http://192.168.0.10:4000 -p 4000:4000`.
+
+- 콘솔·SSO 로그인(브라우저)과 클라이언트 agent·앱·설치 파일 모두 `http://` 주소를 받는다(클라이언트에는 `http://192.168.0.10:4000`처럼 스킴까지 넣는다. 스킴을 빼면 https로 본다).
+- **로그인 비밀번호, 세션 쿠키, 기기 토큰·키, 제어 메시지가 평문으로 오간다.** 같은 망의 누구나 엿보거나 바꿀 수 있으니 신뢰하는 사내망에서만 쓰고, 망 밖에서 쓰려면 도메인과 `acme`(또는 앞단 TLS 프록시)로 바꾼다. 기기 사이 메시 트래픽은 WireGuard로 따로 암호화되지만, 중계(`ws://`)와 제어 채널은 그렇지 않다.
+- 세션 쿠키 `Secure` 속성(`integration_spec.session_cookie_secure`)은 기본 꺼짐이라 http에서 그대로 동작한다. 켜면 http에서는 로그인이 유지되지 않는다.
+- 나중에 도메인으로 바꾸면 설정의 `public_url`을 고치고, 클라이언트 주소도 새로 넣어야 한다.
 
 ### 메시 대역
 
@@ -177,7 +193,8 @@ Compose는 `deploy/docker/compose.yaml`(값은 같은 폴더의 `.env`)을 쓴�
 
 | 변수 | 기본 | 뜻 |
 |---|---|---|
-| `SUMUNJANG_DOMAIN` | (필수) | `public_url`과 인증서 이름 |
+| `SUMUNJANG_DOMAIN` | (필수. `SUMUNJANG_PUBLIC_URL`을 주면 그 호스트) | `public_url`과 인증서 이름 |
+| `SUMUNJANG_PUBLIC_URL` | `https://<도메인>` | 사용자·클라이언트가 접속할 주소. IP·http로 둘 때(위 "IP·http로 설치") |
 | `SUMUNJANG_CERT` | `acme` | `acme` / `self-signed` / `none`(평문만, 앞단 프록시 뒤. 이때 `-p 4000:4000`) |
 | `SUMUNJANG_EMAIL` | (acme면 필수) | ACME 연락처 |
 | `SUMUNJANG_ACME_STAGING` | — | `1`이면 Let's Encrypt 스테이징 |

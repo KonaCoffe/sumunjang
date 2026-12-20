@@ -56,16 +56,14 @@ pub struct HttpControl {
     http: reqwest::Client,
 }
 
-/// https만 허용한다. 개발용으로 localhost는 http도 허용.
+/// http·https 주소를 받는다. http는 IP나 사내 이름으로 TLS 없이 쓰는 게이트웨이용이고, 토큰·기기 키가 평문으로
+/// 오가므로 신뢰하는 망에서만 쓴다(docs/client-agent.md 2장).
 pub fn check_server_url(url: &str) -> Result<String, ControlError> {
     let u = url.trim().trim_end_matches('/');
-    let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|p| u == *p || u.starts_with(&format!("{p}:")) || u.starts_with(&format!("{p}/")));
-    if u.starts_with("https://") || local {
-        Ok(u.to_string())
-    } else {
-        Err(ControlError::Config(format!("서버 주소는 https여야 합니다: {url}")))
+    let rest = u.strip_prefix("https://").or_else(|| u.strip_prefix("http://"));
+    match rest {
+        Some(host) if !host.is_empty() && !host.starts_with('/') => Ok(u.to_string()),
+        _ => Err(ControlError::Config(format!("서버 주소는 http:// 또는 https:// 주소여야 합니다: {url}"))),
     }
 }
 
@@ -161,9 +159,11 @@ mod tests {
         assert_eq!(check_server_url("https://mesh.example.com/").unwrap(), "https://mesh.example.com");
         assert!(check_server_url("http://localhost:8080").is_ok());
         assert!(check_server_url("http://127.0.0.1").is_ok());
-        assert!(check_server_url("http://mesh.example.com").is_err());
-        assert!(check_server_url("http://localhost.evil.com").is_err());
+        assert_eq!(check_server_url("http://192.168.0.10:4000/").unwrap(), "http://192.168.0.10:4000");
+        assert!(check_server_url("http://mesh.example.com").is_ok());
         assert!(check_server_url("ftp://x").is_err());
+        assert!(check_server_url("https://").is_err());
+        assert!(check_server_url("mesh.example.com").is_err());
     }
 
     #[test]

@@ -83,7 +83,8 @@ describe('입력 검증', () => {
     expect(serverUrlProblem('')).toBe('onb.server.empty');
     expect(serverUrlProblem('mesh.example.com')).toBeNull();
     expect(serverUrlProblem('https://mesh.example.com:8443/mesh/')).toBeNull();
-    expect(serverUrlProblem('http://mesh.example.com')).toBe('onb.server.https');
+    expect(serverUrlProblem('http://192.168.0.10:4000')).toBeNull();
+    expect(serverUrlProblem('ftp://mesh.example.com')).toBe('onb.server.https');
     expect(serverUrlProblem('https://u:p@mesh.example.com')).toBe('onb.server.invalid');
     expect(serverUrlProblem('https://mesh.example.com/?a=1')).toBe('onb.server.invalid');
     expect(serverUrlProblem("https://a'b.example")).toBe('onb.server.invalid');

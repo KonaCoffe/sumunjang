@@ -1,7 +1,8 @@
 # Windows 설치 파일(Inno Setup, 서명 없음)을 만들어 아티팩트로 올린다. macOS에서는 만들 수 없다(docs/installer.md 3.2).
 # 수동 실행만 한다.
 #
-#   gh workflow run windows-setup -R <저장소> --ref main -f server_url=https://mesh.example.com
+#   gh workflow run windows-setup -R <저장소> --ref main                                        # 공개 배포판(설치 때 주소를 묻는다)
+#   gh workflow run windows-setup -R <저장소> --ref main -f server_url=https://mesh.example.com  # 사내 배포판(주소를 넣어 빌드)
 #   gh run download <run-id> -R <저장소> -n sumunjang-windows-setup -D target/installer/windows
 name: windows-setup
 
@@ -9,8 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 앱과 agent에 넣을 게이트웨이 주소(https://)
-        required: true
+        description: 앱과 agent에 넣을 게이트웨이 주소(https://). 비우면 설치 마법사에서 주소를 묻는 공개 배포판
+        required: false
+        default: ""
 
 permissions:
   contents: read
