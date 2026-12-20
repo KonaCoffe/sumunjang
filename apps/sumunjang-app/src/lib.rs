@@ -29,7 +29,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
-/// 게이트웨이 주소. 빌드 때 넣는다(`SUMUNJANG_PRESET_SERVER=https://… tauri build`). 기본값은 없고 앱에서 입력하지도 않는다.
+/// 게이트웨이 주소. 사내 배포판은 빌드 때 넣는다(`SUMUNJANG_PRESET_SERVER=https://… tauri build`).
+/// 넣지 않은 공개 배포판은 설치 프로그램·첫 실행 화면이 정한 `agent.json`의 주소를 쓴다([`settings::ServerSource`]).
 const PRESET_SERVER: Option<&str> = option_env!("SUMUNJANG_PRESET_SERVER");
 
 /// 빌드에 들어간 게이트웨이 주소. 디버그 빌드만 실행 때의 `SUMUNJANG_PRESET_SERVER`로 덮을 수 있다(개발용 로컬 서버).
@@ -64,7 +65,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(dir: PathBuf, agent: Arc<dyn agent_link::AgentLink>, fake_agent: bool, vault: Result<Arc<dyn mesh_vault::Vault>, String>) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&dir)?;
-        let settings = settings::load(&dir, preset_server().as_deref());
+        let settings = settings::load(&dir, &settings::ServerSource::read(preset_server()));
         let term_dir = term::TermService::data_dir(&dir);
         let term = Arc::new(term::TermService::open(&term::TermService::account_dir(&term_dir, None))?);
         let mut me = Self {
@@ -85,6 +86,28 @@ impl AppState {
         };
         me.account_settled = me.refresh_account();
         Ok(me)
+    }
+
+    /// agent 설정 파일을 다시 읽어 서버 주소·업데이트 채널을 고친다(첫 실행 화면에서 서버를 정한 뒤).
+    /// 주소가 바뀌면 설정을 저장하고 계정을 다시 정한다.
+    pub fn reload_server(&self) -> Result<settings::Settings, String> {
+        let next = settings::load(&self.dir, &settings::ServerSource::read(preset_server()));
+        let changed = {
+            let mut cur = self.settings.write().unwrap();
+            let changed = cur.server_url != next.server_url;
+            cur.server_url = next.server_url.clone();
+            cur.server_locked = next.server_locked;
+            cur.update_channel = next.update_channel.clone();
+            if changed {
+                cur.onboarded = false;
+            }
+            settings::save(&self.dir, &cur).map_err(|e| e.to_string())?;
+            changed
+        };
+        if changed {
+            self.refresh_account();
+        }
+        Ok(self.settings.read().unwrap().clone())
     }
 
     /// 금고의 SSO 세션으로 지금 계정을 다시 정하고, 개인 연결 목록을 그 계정 것으로 바꾼다.

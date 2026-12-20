@@ -78,6 +78,26 @@ export function deviceNameProblem(raw: string): string | null {
   return null;
 }
 
+/** 첫 실행에서 넣는 서버 주소 검사. 스킴이 없으면 https로 본다. 최종 검사는 agent(`mesh-agent configure`)가 한다. */
+export function serverUrlProblem(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return 'onb.server.empty';
+  const full = s.includes('://') ? s : `https://${s}`;
+  if (!full.startsWith('https://')) return 'onb.server.https';
+  try {
+    const u = new URL(full);
+    if (!u.hostname || u.username || u.password || u.search || u.hash || /[\s"'`\\]/.test(s)) return 'onb.server.invalid';
+  } catch {
+    return 'onb.server.invalid';
+  }
+  return null;
+}
+
+/** 업데이트 채널 이름 규칙(mesh_proto::update::is_channel_name과 같다). */
+export function channelProblem(raw: string): string | null {
+  return /^[a-z0-9-]{1,32}$/.test(raw.trim()) ? null : 'onb.server.channelInvalid';
+}
+
 // ---------- 연결 트리 ----------
 
 export const MANAGED_PREFIX = 'm:';

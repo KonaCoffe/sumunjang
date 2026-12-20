@@ -39,6 +39,15 @@ OS 네트워크 설정을 바꾸는 곳은 `mesh_agent::agent::reconcile` 하나
 | `auto_connect` | `true` | 서비스 시작 때 등록돼 있으면 연결 |
 | `gateway_wan` | 없음 | Linux 출구 노드에서 SNAT로 내보낼 바깥 인터페이스(예: `eth0`). 없으면 어댑터가 아닌 모든 인터페이스 |
 | `tailscale_helper` | 없음 | Tailscale 보조 프로그램 경로. 없으면 agent 실행 파일 옆의 `sumunjang-tailscale`(15장) |
+| `update_channel` | `"stable"` | 자체 업데이트 채널(영문 소문자·숫자·하이픈 1~32자). 설치 때 정한다. 업데이트 확인은 아직 연결하지 않았다([installer.md](installer.md) 4.4) |
+
+서버 주소와 업데이트 채널은 `mesh-agent configure`로 바꾼다(관리자 권한). 설치 프로그램과 앱의 첫 실행 화면이 이 명령을 부른다.
+파일에 있던 다른 항목은 그대로 두고, 값을 검사한 뒤 원자적으로 쓴다. 실행 중인 서비스는 다시 시작해야 새 값을 쓴다.
+
+```bash
+sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.com --update-channel stable
+# --keep-server: 서버 주소가 이미 있으면 바꾸지 않는다(일괄 배포에서 사용자가 정한 주소를 덮지 않게)
+```
 
 로그 수준: 환경 변수 `SUMUNJANG_LOG`(예: `debug`, `engine_mesh=trace`).
 
@@ -178,7 +187,7 @@ sudo launchctl bootout system/dev.sumunjang.agent           # 해제
 
 1. `cargo build -p mesh-agent --release --target x86_64-pc-windows-msvc`(또는 gnu)
 2. 서명된 `wintun.dll`(amd64)을 `mesh-agent.exe`와 **같은 폴더**에 둔다(다른 경로는 읽지 않는다).
-3. `%ProgramData%\Sumunjang\agent.json`에 `server_url`을 쓴다.
+3. `mesh-agent.exe configure --server-url https://<서버>`로 `%ProgramData%\Sumunjang\agent.json`에 서버 주소를 쓴다.
 4. 시험 실행: `mesh-agent.exe run` / 서비스: `mesh-agent.exe install` 후 `sc start Sumunjang`
 5. `mesh-agent.exe ctl login <token>` → `ctl status`
 6. 확인: `Get-NetAdapter Sumunjang`, `Get-NetIPAddress -InterfaceAlias Sumunjang`, `route print`, `Get-DnsClientNrptRule`(표시 이름 `sumunjang:<domain>`), `%ProgramData%\Sumunjang\secrets\*.dpapi`

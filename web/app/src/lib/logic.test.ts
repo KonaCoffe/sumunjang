@@ -3,6 +3,8 @@ import {
   nextMonitor,
   orderMonitors,
   deviceNameProblem,
+  serverUrlProblem,
+  channelProblem,
   fmtSize,
   joinPath,
   parentPath,
@@ -78,6 +80,15 @@ describe('연결 상태', () => {
 
 describe('입력 검증', () => {
   it('기기 이름', () => {
+    expect(serverUrlProblem('')).toBe('onb.server.empty');
+    expect(serverUrlProblem('mesh.example.com')).toBeNull();
+    expect(serverUrlProblem('https://mesh.example.com:8443/mesh/')).toBeNull();
+    expect(serverUrlProblem('http://mesh.example.com')).toBe('onb.server.https');
+    expect(serverUrlProblem('https://u:p@mesh.example.com')).toBe('onb.server.invalid');
+    expect(serverUrlProblem('https://mesh.example.com/?a=1')).toBe('onb.server.invalid');
+    expect(serverUrlProblem("https://a'b.example")).toBe('onb.server.invalid');
+    expect(channelProblem('stable')).toBeNull();
+    expect(channelProblem('Beta')).toBe('onb.server.channelInvalid');
     expect(deviceNameProblem('')).toBe('onb.device.empty');
     expect(deviceNameProblem('Han-MBP')).toBeNull();
     expect(deviceNameProblem('-bad')).toBe('onb.device.invalid');

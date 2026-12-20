@@ -24,6 +24,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
     tauri::generate_handler![
         app_info,
         save_prefs,
+        set_server,
         sso_login,
         sso_cancel,
         register_device,
@@ -296,6 +297,35 @@ async fn agent_disconnect(app: AppHandle, state: State<'_, AppState>) -> CmdResu
 #[tauri::command]
 async fn agent_routes(state: State<'_, AppState>) -> CmdResult<serde_json::Value> {
     state.agent.call(Request::Routes).await.map_err(link_err)
+}
+
+/// 서버 주소·업데이트 채널을 정한다(빌드에 주소가 없는 배포판의 첫 실행 화면).
+/// 관리자 승인을 받아 agent 설정 파일에 쓰고 서비스를 다시 시작한 뒤, 앱 설정을 그 값으로 다시 읽는다.
+#[tauri::command]
+async fn set_server(app: AppHandle, state: State<'_, AppState>, server_url: String, update_channel: String) -> CmdResult<Settings> {
+    if state.settings.read().unwrap().server_locked {
+        return Err("이 앱은 서버 주소가 정해진 배포판이라 바꿀 수 없습니다".into());
+    }
+    if state.fake_agent {
+        return Err("가짜 agent로 실행 중입니다".into());
+    }
+    let channel = update_channel.trim().to_string();
+    tauri::async_runtime::spawn_blocking(move || crate::agent_setup::configure(&server_url, &channel)).await.map_err(err)?.map_err(err)?;
+    let s = state.reload_server()?;
+    if s.server_url.is_empty() {
+        return Err("서버 주소를 저장했지만 읽지 못했습니다. 앱을 다시 켜 보세요".into());
+    }
+    // 서비스가 설치돼 있으면 다시 응답할 때까지 잠깐 기다린다.
+    if crate::agent_setup::setup_info().installed {
+        for _ in 0..20 {
+            if state.agent.call(Request::Status).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+    let _ = push_status(&app).await;
+    Ok(s)
 }
 
 /// 서비스(agent)를 설치·시작한다. OS 관리자 승인 창이 뜨고, 승인되면 서비스가 응답할 때까지 기다린다.

@@ -7,9 +7,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function mockBackend(): Backend {
   const settings: Settings = {
-    // 빌드에 들어간 게이트웨이 주소 흉내. `?noserver`면 주소 없이 빌드한 앱.
+    // 빌드에 들어간 게이트웨이 주소 흉내. `?noserver`면 주소 없이 빌드한 공개 배포판(첫 실행에서 서버를 정한다).
     server_url: new URLSearchParams(location.search).has('noserver') ? '' : 'https://mesh.example.com',
     server_locked: !new URLSearchParams(location.search).has('noserver'),
+    update_channel: 'stable',
     client_id: 'sumunjang-app',
     redirect_port: 19877,
     device_name: '',
@@ -291,11 +292,20 @@ export function mockBackend(): Backend {
       os: /Mac/.test(navigator.platform) ? 'macos' : 'windows',
       device_name_suggestion: 'han-mbp',
       vault_error: null,
-      fake_agent: true,
+      fake_agent: !new URLSearchParams(location.search).has('noserver'), // ?noserver면 진짜 agent처럼(첫 실행에서 서버를 정한다)
       service: { ...service },
       rdp_builtin: true,
       version: '0.1.0-mock',
     }),
+    set_server: async (a) => {
+      await sleep(600);
+      const url = String(a.serverUrl).trim().replace(/\/+$/, '');
+      const full = url.includes('://') ? url : `https://${url}`;
+      if (!full.startsWith('https://')) throw new Error('서버 주소는 https여야 합니다');
+      Object.assign(settings, { server_url: full, update_channel: String(a.updateChannel) });
+      status.server_url = full;
+      return structuredClone(settings);
+    },
     save_prefs: (a) => {
       Object.assign(settings, { theme: a.theme, locale: a.locale, terminal_font_size: a.terminalFontSize, keep_in_tray: a.keepInTray });
       return structuredClone(settings);

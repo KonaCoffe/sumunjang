@@ -21,7 +21,10 @@
 
 ## 1. 공통 원칙
 
-- **게이트웨이 주소는 빌드 때 넣는다.** 앱은 서버 주소를 묻지 않는다. macOS는 `SUMUNJANG_SERVER_URL`, Windows는 `-ServerUrl`로 주면 스크립트가 앱 빌드에 `SUMUNJANG_PRESET_SERVER`로 넘긴다. 만든 설치 파일은 게이트웨이의 `<data_dir>/downloads/`에 두면 사용자가 로그인 뒤 내려받는다([server-config.md](server-config.md)).
+- **게이트웨이 주소는 빌드 때 넣거나(사내 배포판) 설치 때 정한다(공개 배포판).**
+  - 사내 배포판: macOS는 `SUMUNJANG_SERVER_URL`, Windows는 `-ServerUrl`로 주면 스크립트가 앱 빌드에 `SUMUNJANG_PRESET_SERVER`로 넘기고 `agent.default.json`도 넣는다. 앱은 이 주소만 쓰고 묻지 않는다. 만든 설치 파일은 게이트웨이의 `<data_dir>/downloads/`에 두면 사용자가 로그인 뒤 내려받는다([server-config.md](server-config.md)).
+  - 공개 배포판(주소 없이 빌드): 서버 주소와 업데이트 채널을 `agent.json`에 둔다. Windows 설치 프로그램은 마법사 페이지에서 묻는다(3.3). macOS `.pkg`는 설치 중에 입력 칸을 둘 수 없어서 앱을 처음 켤 때 묻는다(2.2.2). 둘 다 `mesh-agent configure`가 값을 검사하고 쓴다([client-agent.md](client-agent.md) 2장).
+  - 어느 쪽이든 `agent.json`은 관리자만 쓸 수 있다. 일반 사용자는 서버 주소를 바꾸지 못한다.
 
 - 인증서, 비밀번호, 서명 키는 저장소에 두지 않는다. 스크립트는 **키체인·인증서 저장소의 이름(또는 지문)과 환경 변수**만 받는다.
 - 서명 환경 변수가 없으면 그 단계를 건너뛰고 서명 없는 설치 파일을 만든다. 일부만 있으면(예: 공증 자격 증명만 있고 서명 인증서가 없음) 멈춘다.
@@ -44,7 +47,7 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 | `SUMUNJANG_VERSION` | 기본은 `Cargo.toml`의 `[workspace.package] version` |
 | `SUMUNJANG_MAC_UNIVERSAL=1` | arm64 + x86_64. `rustup target add x86_64-apple-darwin` 필요. **아직 확인 안 함** |
 | `SUMUNJANG_APP_BUNDLE`, `SUMUNJANG_AGENT_BIN` | 이미 만든 앱 번들·실행 파일을 쓴다(CI에서 빌드와 포장을 나눌 때) |
-| `SUMUNJANG_SERVER_URL` | **게이트웨이 주소(https).** 앱 빌드에 넣고(`SUMUNJANG_PRESET_SERVER`, 앱에서 입력·변경하지 않음) 처음 설치할 때 `agent.json`의 `server_url`도 채운다(설계 4.6). 기존 agent 설정은 덮지 않는다. 없으면 경고를 내고 주소 없는 앱을 만든다(로그인할 수 없음) |
+| `SUMUNJANG_SERVER_URL` | **게이트웨이 주소(https), 사내 배포판.** 앱 빌드에 넣고(`SUMUNJANG_PRESET_SERVER`, 앱에서 입력·변경하지 않음) 처음 설치할 때 `agent.json`의 `server_url`도 채운다(설계 4.6). 기존 agent 설정은 덮지 않는다. 없으면 공개 배포판이 된다: 앱을 처음 켤 때 서버 주소를 묻는다(2.2.2) |
 
 ### 2.2 내용
 
@@ -81,6 +84,19 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 - 서버 주소는 agent 설정 파일이 없을 때만 앱의 서버 주소(빌드에 들어간 게이트웨이 주소)로 쓴다.
 - 홈의 **Sumunjang 서비스** 칸은 agent 판·PID, 서버, 상태, 어댑터, 엔드포인트, 중계, 피어 수, 맵 판, 오류를 보여 준다.
 - `embed-agent.sh`는 번들을 임시(ad-hoc) 서명으로 다시 봉인한다. 배포 서명은 `build-pkg.sh`가 안쪽 agent부터 서명한 뒤 앱을 서명한다.
+
+### 2.2.2 첫 실행에서 정하는 것 (공개 배포판)
+
+`.pkg`(`productbuild`)에는 텍스트 입력 페이지를 둘 수 없다(Installer 플러그인은 서명·공증과 맞지 않아 쓰지 않는다). 그래서 주소 없이 만든 `.pkg`는 앱을 처음 켤 때 묻는다.
+
+| 항목 | 저장 |
+|---|---|
+| 서버 주소 | 관리자 승인 창(`osascript … with administrator privileges`) → 번들의 `service.sh configure <주소> <채널>` → `mesh-agent configure` → `agent.json`, 서비스가 올라가 있으면 `kickstart -k` |
+| 업데이트 채널 | 위와 같이 `agent.json`의 `update_channel` |
+| 로그인할 때 실행 | 사용자 LaunchAgent(`~/Library/LaunchAgents/dev.sumunjang.app.plist`). 관리자 승인 없이 정한다 |
+
+- 서비스가 아직 없으면 `service.sh`는 번들 안 `mesh-agent`로 설정만 쓴다. 이어서 앱이 서비스를 설치할 때(2.2.1) 이 설정을 그대로 쓴다.
+- 일괄 배포(MDM 등)는 `.pkg`를 설치하기 전에 `/Library/Application Support/Sumunjang/agent.json`을 두면 된다(postinstall은 있는 파일을 덮지 않는다). 그러면 앱은 묻지 않는다.
 
 **서명 없는 빌드의 한계(키체인)**: System 키체인 항목은 그것을 만든 실행 파일만 믿는다. ad-hoc 서명은 실행 파일 해시가 곧 신원이라,
 agent를 다시 빌드해 바꾸면 새 agent가 기기 토큰을 읽지 못한다(`Keychain: User interaction is not allowed`).
@@ -180,9 +196,12 @@ Inno Setup을 Program Files 밖에 설치했으면 `$env:SUMUNJANG_ISCC`에 `ISC
 |---|---|
 | 서비스 | `C:\Program Files\Sumunjang\mesh-agent.exe` + `wintun.dll`. `mesh-agent.exe install`로 SCM 서비스 `Sumunjang`(LocalSystem, 자동 시작) 등록, `sc failure`로 비정상 종료 때 다시 시작, `sc start` |
 | 앱 | `%LOCALAPPDATA%\Programs\Sumunjang\sumunjang-app.exe`, 시작 메뉴, (선택) 로그인 때 실행 |
-| Sumunjang Remote 호스트(선택 작업 `remotehost`, 기본 켬) | `C:\Program Files\Sumunjang\term-cli.exe`(원격접속 core의 CLI, 화면 없음). `term-cli.exe service install --owner <설치한 사용자>`로 SCM 서비스 `SumunjangTermSshd`(LocalSystem)를 등록하고 방화벽에 TCP 22를 연다. Windows OpenSSH 서버를 따로 켜 두었으면 포트가 겹치므로 끈다. 다시 설치(업데이트·포트 변경)할 때 `--password-file` 없이 등록하면 앞서 정한 Sumunjang Remote 전용 비밀번호를 그대로 둔다(Windows 계정에 비밀번호가 없는 PC는 전용 비밀번호로만 들어갈 수 있다). 로그인은 주인 계정의 Windows 비밀번호(또는 전용 비밀번호)로만 된다. 같은 이름의 서비스가 이미 등록돼 있으면 이 exe로 바꾼다. 제거 때 `service uninstall`. 작업은 처음 설치할 때만 묻는다. 그 뒤로는 앱 설정 화면의 "원격 접속 허용"이 agent IPC `remote_host`(관리자만)로 `service install`/`service uninstall`을 실행해 켜고 끈다. 업데이트는 서비스가 이미 등록돼 있을 때만 다시 등록하므로 앱에서 끈 것을 되살리지 않는다. 끄면 레지스트리 설정도 지우므로 전용 비밀번호를 정해 두었다면 다시 켤 때 새로 정해야 한다 |
+| Sumunjang Remote 호스트(선택 작업 `remotehost`, 기본 켬) | `C:\Program Files\Sumunjang\term-cli.exe`(원격접속 core의 CLI, 화면 없음). `term-cli.exe service install --owner <설치한 사용자>`로 SCM 서비스 `SumunjangTermSshd`(LocalSystem)를 등록하고 방화벽에 그 포트(기본 TCP 22, 포트 페이지에서 정함)를 연다. Windows OpenSSH 서버를 따로 켜 두었으면 다른 포트를 고르거나 끈다. 다시 설치(업데이트·포트 변경)할 때 `--password-file` 없이 등록하면 앞서 정한 Sumunjang Remote 전용 비밀번호를 그대로 둔다(Windows 계정에 비밀번호가 없는 PC는 전용 비밀번호로만 들어갈 수 있다). 로그인은 주인 계정의 Windows 비밀번호(또는 전용 비밀번호)로만 된다. 같은 이름의 서비스가 이미 등록돼 있으면 이 exe로 바꾼다. 제거 때 `service uninstall`. 작업은 처음 설치할 때만 묻는다. 그 뒤로는 앱 설정 화면의 "원격 접속 허용"이 agent IPC `remote_host`(관리자만)로 `service install`/`service uninstall`을 실행해 켜고 끈다. 업데이트는 서비스가 이미 등록돼 있을 때만 다시 등록하므로 앱에서 끈 것을 되살리지 않는다. 끄면 레지스트리 설정도 지우므로 전용 비밀번호를 정해 두었다면 다시 켤 때 새로 정해야 한다 |
 | 설정 | `%ProgramData%\Sumunjang`. 상속을 끊고 SYSTEM·Administrators 전체, Users 읽기만(일반 사용자가 `agent.json`의 서버 주소를 바꾸지 못하게) |
-| 사내 배포판 | `-ServerUrl`이면 `agent.json`이 없을 때만 깐다 |
+| 사내 배포판 | `-ServerUrl`이면 `agent.json`이 없을 때만 깐다. 서버 설정 페이지는 나오지 않는다 |
+| 서버 설정 페이지 | 공개 배포판에서 `agent.json`이 없으면 작업 선택 다음에 서버 주소와 업데이트 채널(`stable`·`beta`, 직접 입력 가능)을 묻는다. https 주소만, 영문·숫자와 `. - : / _ ~`만 받는다. `[Run]`에서 서비스를 시작하기 전에 `mesh-agent.exe configure`로 쓴다. 비워 두면 앱을 처음 켤 때 묻는다(UAC 승인) |
+| 원격 접속 포트 페이지 | 처음 설치에서 `remotehost` 작업을 고르면 포트를 묻는다(기본 22, Windows OpenSSH 서버와 겹치면 2222 등). 업데이트는 레지스트리(`HKLM\SOFTWARE\SumunjangTerm\Service`의 `Port`)에 있는 앞서 정한 포트로 다시 등록한다 |
+| 조용한 설치 인자 | `/SERVER=https://…`, `/CHANNEL=stable`, `/REMOTEPORT=22`. 페이지 대신 쓰고, 잘못된 값이면 설치를 멈춘다. `/SERVER=`는 있는 `agent.json`의 주소도 바꾼다. 예: `sumunjang-…-setup.exe /VERYSILENT /SERVER=https://mesh.example.com /TASKS="autostart,remotehost" /REMOTEPORT=2222` |
 | 업데이트 설치 | 파일을 덮기 전에 `net stop Sumunjang`·`net stop SumunjangTermSshd`, 앱 종료. 서비스 등록은 이미 있으면 실패해도 넘어가고 다시 시작한다 |
 | 제거 | 앱 종료 → `net stop`(종료 때 경로·NRPT 정리) → `mesh-agent.exe uninstall` → 파일 삭제. 마지막에 `%ProgramData%\Sumunjang`(설정·기기 키)를 지울지 묻는다(기본 아니오, 조용한 제거면 남김) |
 
