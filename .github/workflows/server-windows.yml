@@ -72,34 +72,7 @@ jobs:
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '서비스가 돌지 않습니다' }
           Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4719/ | Out-Null
           $body = @{ username = 'ops'; password = $env:SUMUNJANG_ADMIN_PASSWORD } | ConvertTo-Json -Compress
-          Write-Host "진단: 비밀번호 길이 $($env:SUMUNJANG_ADMIN_PASSWORD.Length), 본문 길이 $($body.Length)"
-          $ok = $false
-          for ($i = 0; $i -lt 5 -and -not $ok; $i++) {
-            try { Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body $body http://127.0.0.1:4719/api/admin/login | Out-Null; $ok = $true }
-            catch { Write-Host "진단: 로그인 $i 실패: $($_.Exception.Message)"; Start-Sleep 2 }
-          }
-          if (-not $ok) {
-            Set-Content -NoNewline -Encoding ascii -Path body.json -Value $body
-            curl.exe -sS -H 'content-type: application/json' --data-binary '@body.json' http://127.0.0.1:4719/api/admin/login
-            Write-Host ''
-            & "$env:ProgramFiles\SumunjangServer\sumunjang-server.exe" --config "$env:ProgramData\SumunjangServer\mesh-server.json" --has-admin
-            # 시험용 일회용 비밀번호와 저장된 해시를 찍어 어떤 값이 해시됐는지 밖에서 대조한다.
-            Write-Host "진단: 비밀번호 [$env:SUMUNJANG_ADMIN_PASSWORD]"
-            Get-ChildItem env: | Where-Object Name -match 'SUMUNJANG|PSModulePath|POWERSHELL' | ForEach-Object { Write-Host "진단: env $($_.Name)=$($_.Value)" }
-            @'
-          import sqlite3, sys
-          c = sqlite3.connect(sys.argv[1])
-          tables = [r[0] for r in c.execute("select name from sqlite_master where type='table'")]
-          print("진단: 테이블", tables)
-          for t in tables:
-              if t in ("TB_EMP_MASTER", "SSO_USER_PASSWORD"):
-                  for r in c.execute("select * from " + t):
-                      print("진단:", t, r)
-          '@ | Set-Content -Encoding utf8 diag.py
-            $env:PYTHONIOENCODING = 'utf-8'
-            python diag.py "$env:ProgramData\SumunjangServer\data\identity\sso.db"
-            throw '관리자 로그인 실패'
-          }
+          Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body $body http://127.0.0.1:4719/api/admin/login | Out-Null
           Invoke-Installer .\dist\install.ps1 update
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '업데이트 뒤 서비스가 돌지 않습니다' }
           Restart-Service SumunjangServer

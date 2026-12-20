@@ -208,7 +208,8 @@ function Init-Admin {
     } finally { $pw = $null; $pw2 = $null }
 }
 
-# 표준 입력 첫 줄로 글을 UTF-8(BOM 없음)로 넘기고 종료 코드를 돌려준다.
+# 표준 입력 첫 줄로 글을 UTF-8(BOM 없음)로 넘기고 종료 코드를 돌려준다. 콘솔 코드 페이지가 UTF-8이면 .NET이 BOM을 먼저 써
+# 넣을 수 있는데, 서버(--init-admin)가 그 BOM을 뗀다.
 # 파이프(`$pw | & $Exe`)는 Windows PowerShell 5.1에서 $OutputEncoding·줄바꿈 처리에 따라 바이트가 달라질 수 있어 쓰지 않는다.
 function Invoke-WithStdin([string]$File, [string[]]$Arguments, [string]$Text) {
     $psi = New-Object Diagnostics.ProcessStartInfo $File
