@@ -12,3 +12,4 @@ dist/
 .env
 dist-mock/
 *.tsbuildinfo
+/assets/brand/candidates/
