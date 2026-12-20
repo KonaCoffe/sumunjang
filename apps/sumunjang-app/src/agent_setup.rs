@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[cfg(target_os = "macos")]
-const LABEL: &str = "dev.sumunjang.agent";
+const LABEL: &str = "com.konnacoffe.sumunjang.agent";
 #[cfg(target_os = "macos")]
 const LOG_PATH: &str = "/Library/Logs/Sumunjang/mesh-agent.log";
 /// Windows 서비스 이름(`mesh-agent`의 `service::SERVICE_NAME`과 같아야 한다).
@@ -56,7 +56,7 @@ pub fn bundled_agent_dir() -> Option<PathBuf> {
         // <앱>.app/Contents/MacOS/<실행 파일> → <앱>.app/Contents/Resources/agent
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?.parent()?.join("Resources").join("agent");
-        let complete = ["mesh-agent", "install.sh", "dev.sumunjang.agent.plist"].iter().all(|f| dir.join(f).is_file());
+        let complete = ["mesh-agent", "install.sh", "com.konnacoffe.sumunjang.agent.plist"].iter().all(|f| dir.join(f).is_file());
         complete.then_some(dir)
     }
     #[cfg(not(target_os = "macos"))]
@@ -68,7 +68,7 @@ pub fn bundled_agent_dir() -> Option<PathBuf> {
 fn installed() -> bool {
     #[cfg(target_os = "macos")]
     {
-        std::path::Path::new("/Library/LaunchDaemons/dev.sumunjang.agent.plist").is_file()
+        std::path::Path::new("/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist").is_file()
             && std::path::Path::new("/Library/Sumunjang/mesh-agent").is_file()
     }
     #[cfg(windows)]
@@ -434,10 +434,10 @@ mod tests {
 
     #[test]
     fn launchd_disabled_list() {
-        let text = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"dev.sumunjang.agent\" => enabled\n}\n";
-        assert_eq!(parse_launchd_disabled(text, "dev.sumunjang.agent"), Some(false));
+        let text = "disabled services = {\n\t\"com.apple.ftpd\" => disabled\n\t\"com.konnacoffe.sumunjang.agent\" => enabled\n}\n";
+        assert_eq!(parse_launchd_disabled(text, "com.konnacoffe.sumunjang.agent"), Some(false));
         assert_eq!(parse_launchd_disabled(text, "com.apple.ftpd"), Some(true));
-        assert_eq!(parse_launchd_disabled(text, "dev.sumunjang.mesh"), None, "이름 전체가 같아야 한다");
+        assert_eq!(parse_launchd_disabled(text, "com.konnacoffe.sumunjang.mesh"), None, "이름 전체가 같아야 한다");
     }
 
     #[test]

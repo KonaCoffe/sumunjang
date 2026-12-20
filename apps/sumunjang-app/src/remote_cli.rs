@@ -95,7 +95,7 @@ fn code(name: &str) -> Option<String> {
 }
 
 /// 앱 식별자(`tauri.conf.json`의 `identifier`). 떠 있는 앱의 single-instance 소켓 이름이 여기서 나온다.
-pub const APP_IDENTIFIER: &str = "dev.sumunjang.app";
+pub const APP_IDENTIFIER: &str = "com.konnacoffe.sumunjang";
 
 /// `tauri-plugin-single-instance`(macOS·Linux)가 기다리는 소켓.
 #[cfg(unix)]

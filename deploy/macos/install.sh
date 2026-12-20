@@ -1,6 +1,6 @@
 #!/bin/bash
-# sumunjang-server를 launchd 데몬(dev.sumunjang.server)으로 설치·업데이트·제거한다(macOS, root). 절차: docs/server-install.md
-# 클라이언트 agent(dev.sumunjang.agent, /Library/Sumunjang)와 레이블·경로·포트가 겹치지 않는다.
+# sumunjang-server를 launchd 데몬(com.konnacoffe.sumunjang.server)으로 설치·업데이트·제거한다(macOS, root). 절차: docs/server-install.md
+# 클라이언트 agent(com.konnacoffe.sumunjang.agent, /Library/Sumunjang)와 레이블·경로·포트가 겹치지 않는다.
 #
 #   sudo ./install.sh install --domain mesh.example.com --email ops@example.com
 #   sudo ./install.sh update [--binary FILE | --url URL]   # 바이너리만 바꾸고 다시 시작
@@ -27,7 +27,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ACTION="${1:-status}"; shift || true
 
-LABEL=dev.sumunjang.server
+LABEL=com.konnacoffe.sumunjang.server
 ROOT=/Library/SumunjangServer
 BIN=$ROOT/bin/sumunjang-server
 ETC=$ROOT/etc

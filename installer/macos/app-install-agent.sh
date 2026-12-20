@@ -2,7 +2,7 @@
 # sumunjang-app이 관리자 비밀번호를 받은 뒤 root로 부르는 agent 설치·시작 스크립트.
 # 앱 번들 안 Contents/Resources/agent/install.sh로 들어간다(embed-agent.sh). .pkg의 postinstall과 같은 일을 한다.
 #
-# 인자: $1 번들 안 agent 폴더(mesh-agent, dev.sumunjang.agent.plist, 있으면 sumunjang-tailscale이 있는 곳)
+# 인자: $1 번들 안 agent 폴더(mesh-agent, com.konnacoffe.sumunjang.agent.plist, 있으면 sumunjang-tailscale이 있는 곳)
 #       $2 서버 주소(선택). https만 받고, 설정 파일이 없을 때만 쓴다(관리자가 둔 설정은 덮지 않는다).
 #
 # 실행 파일은 root 소유 위치(/Library/Sumunjang)로 복사해서 돌린다. 앱 번들은 사용자가 고칠 수 있는 곳이라 거기서 직접 돌리지 않는다.
@@ -13,7 +13,7 @@ die() { echo "mesh-agent 설치 실패: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "root로 실행해야 합니다"
 SRC="${1:-}"
 URL="${2:-}"
-LABEL=dev.sumunjang.agent
+LABEL=com.konnacoffe.sumunjang.agent
 PLIST="/Library/LaunchDaemons/$LABEL.plist"
 CONF_DIR="/Library/Application Support/Sumunjang"
 

@@ -24,13 +24,13 @@ if [ -n "$TS_BIN" ]; then
     [ -x "$TS_BIN" ] || { echo "sumunjang-tailscale 실행 파일이 없습니다: $TS_BIN" >&2; exit 1; }
     install -m 0755 "$TS_BIN" "$DST/sumunjang-tailscale"
 fi
-install -m 0644 "$HERE/dev.sumunjang.agent.plist" "$DST/dev.sumunjang.agent.plist"
+install -m 0644 "$HERE/com.konnacoffe.sumunjang.agent.plist" "$DST/com.konnacoffe.sumunjang.agent.plist"
 install -m 0755 "$HERE/app-install-agent.sh" "$DST/install.sh"
 install -m 0755 "$HERE/app-service.sh" "$DST/service.sh"
 install -m 0755 "$HERE/uninstall.sh" "$DST/uninstall.sh"
 xattr -cr "$DST" 2>/dev/null || true
 
-codesign --force --sign - --identifier dev.sumunjang.agent "$DST/mesh-agent"
-[ -f "$DST/sumunjang-tailscale" ] && codesign --force --sign - --identifier dev.sumunjang.mesh.tailscale "$DST/sumunjang-tailscale"
+codesign --force --sign - --identifier com.konnacoffe.sumunjang.agent "$DST/mesh-agent"
+[ -f "$DST/sumunjang-tailscale" ] && codesign --force --sign - --identifier com.konnacoffe.sumunjang.mesh.tailscale "$DST/sumunjang-tailscale"
 codesign --force --sign - "$APP"
 echo "앱 번들에 mesh-agent를 넣었습니다: $DST"

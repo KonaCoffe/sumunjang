@@ -3,7 +3,7 @@
 # 인자: $1 패키지 경로, $2 설치 위치, $3 대상 볼륨.
 set -u
 
-LABEL=dev.sumunjang.agent
+LABEL=com.konnacoffe.sumunjang.agent
 PLIST=/Library/LaunchDaemons/$LABEL.plist
 CONF_DIR="/Library/Application Support/Sumunjang"
 

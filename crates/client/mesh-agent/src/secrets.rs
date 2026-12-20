@@ -196,7 +196,7 @@ mod keychain {
     use security_framework::os::macos::keychain::SecKeychain;
     use security_framework::os::macos::keychain_item::SecKeychainItem;
 
-    const SERVICE: &str = "dev.sumunjang.agent";
+    const SERVICE: &str = "com.konnacoffe.sumunjang.agent";
     const ERR_NOT_FOUND: i32 = -25300; // errSecItemNotFound
     /// 항목의 접근 목록이 이 실행 파일을 믿지 않을 때(다른 서명의 판이 만든 항목). 데몬이라 확인 창을 띄울 수 없다.
     const ERR_INTERACTION_NOT_ALLOWED: i32 = -25308; // errSecInteractionNotAllowed
@@ -575,7 +575,7 @@ mod kc_cross_binary {
             store.set("acl-test", b"secret-1").unwrap();
         } else if step == "old" {
             // 예전 판처럼 기본 접근 목록(만든 실행 파일만 믿음)으로 만든다.
-            kc.set_generic_password("dev.sumunjang.agent", "acl-test", b"secret-1").unwrap();
+            kc.set_generic_password("com.konnacoffe.sumunjang.agent", "acl-test", b"secret-1").unwrap();
         } else if step == "unreadable" {
             // 읽지 못해도 지우지 않는다.
             assert_eq!(store.get("acl-test").unwrap(), None);

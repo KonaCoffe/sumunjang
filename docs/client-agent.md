@@ -14,7 +14,7 @@
 | `crates/client/engine-fortinet` | FortiGate SSL VPN 엔진: HTTPS 로그인·2단계 토큰, 터널 설정 XML, TLS 위 PPP(LCP/IPCP), 인증서 검증(OS 신뢰 저장소 또는 SHA-256 지문 고정). 순수 Rust, 외부 바이너리 없음. 11장 |
 | `crates/client/engine-axgate` | AXGate SSL VPN 엔진: HTTPS 로그인, Dcube 터널(L2, TLS 또는 터널 암호), 터널 안 DHCP·ARP, 인증서 지문 고정, 가짜 서버(시험). 13장 |
 | `crates/server/mesh-gateway` | 출구 노드 전달·SNAT 규칙(nftables/iptables). 순수 라이브러리라 `mesh-agent`가 Linux에서 쓴다 |
-| `installer/macos/dev.sumunjang.agent.plist` | launchd 데몬 정의 |
+| `installer/macos/com.konnacoffe.sumunjang.agent.plist` | launchd 데몬 정의 |
 | `installer/linux/mesh-agent.service` | systemd 유닛 예시(Linux 출구 노드) |
 | `installer/macos/build-pkg.sh`, `installer/windows/` | 설치 파일(.pkg, Inno Setup)과 서명 단계. [installer.md](installer.md) |
 
@@ -55,7 +55,7 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 
 노드 개인키(`node_private_key`, 32바이트)와 기기 토큰(`device_token`)은 OS 비밀 저장소에만 둔다. 평문 파일은 없다.
 
-- macOS: Keychain, 서비스 이름 `dev.sumunjang.agent`. root(launchd)면 `/Library/Keychains/System.keychain`, 아니면 사용자 기본 키체인. 서명 없는 빌드는 실행 파일을 바꾸면 옛 항목을 읽지 못한다. 이때 상태에 이유를 남기고, 다시 등록하면 옛 항목을 지우고 새로 쓴다([installer.md](installer.md) 2.2.1).
+- macOS: Keychain, 서비스 이름 `com.konnacoffe.sumunjang.agent`. root(launchd)면 `/Library/Keychains/System.keychain`, 아니면 사용자 기본 키체인. 서명 없는 빌드는 실행 파일을 바꾸면 옛 항목을 읽지 못한다. 이때 상태에 이유를 남기고, 다시 등록하면 옛 항목을 지우고 새로 쓴다([installer.md](installer.md) 2.2.1).
 - Windows: DPAPI(서비스 계정 = LocalSystem 범위 + 고정 엔트로피)로 암호화해 `%ProgramData%\Sumunjang\secrets\<이름>.dpapi`에 둔다.
 - Linux: `systemd-creds encrypt --name=<이름>`으로 봉인해 `/var/lib/sumunjang/secrets/<이름>.cred`(디렉터리 0700, 파일 0600)에 둔다. 호스트 키(`/var/lib/systemd/credential.secret`)와, 있으면 TPM2로 봉인된다. 평문은 표준 입력·출력으로만 오간다. `systemd-creds`가 없으면 비밀을 쓰지 못한다(평문 대체 없음).
 - 그 밖의 OS는 지원하지 않는다(에이전트가 시작하지 않는다).
@@ -166,7 +166,7 @@ sudo pfctl -a com.apple/250.Sumunjang -s rules              # 출구 규칙
 ping <피어 메시 주소>
 ./target/release/mesh-agent ctl whereis 203.0.113.7
 ./target/release/mesh-agent ctl disconnect                 # 경로·resolver·pf 규칙이 모두 사라지는지
-security find-generic-password -s dev.sumunjang.agent /Library/Keychains/System.keychain
+security find-generic-password -s com.konnacoffe.sumunjang.agent /Library/Keychains/System.keychain
 ```
 
 확인할 것
@@ -178,9 +178,9 @@ launchd로 돌릴 때:
 
 ```bash
 sudo mkdir -p /Library/Sumunjang && sudo cp target/release/mesh-agent /Library/Sumunjang/
-sudo cp installer/macos/dev.sumunjang.agent.plist /Library/LaunchDaemons/
-sudo launchctl bootstrap system /Library/LaunchDaemons/dev.sumunjang.agent.plist
-sudo launchctl bootout system/dev.sumunjang.agent           # 해제
+sudo cp installer/macos/com.konnacoffe.sumunjang.agent.plist /Library/LaunchDaemons/
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist
+sudo launchctl bootout system/com.konnacoffe.sumunjang.agent           # 해제
 ```
 
 ### 6.2 Windows (관리자 PowerShell)

@@ -274,7 +274,7 @@
 
 - 화면 카드: 테마, 언어, 터미널 글자 크기, **창을 닫아도 트레이에 남기**, **로그인할 때 Sumunjang 실행**.
 - 로그인할 때 실행은 OS 설정을 바로 읽고 쓴다(앱 설정 파일에 두지 않는다). Windows는 `HKCU\...\CurrentVersion\Run`의 `Sumunjang` 값, macOS는
-  `~/Library/LaunchAgents/dev.sumunjang.app.plist`. `--autostart`로 뜨고, 트레이에 남기가 켜져 있고 첫 실행을 마쳤으면 창 없이 트레이로만 올라온다.
+  `~/Library/LaunchAgents/com.konnacoffe.sumunjang.plist`. `--autostart`로 뜨고, 트레이에 남기가 켜져 있고 첫 실행을 마쳤으면 창 없이 트레이로만 올라온다.
   Windows 설치 파일은 처음 설치할 때만(작업 "로그인할 때 Sumunjang 실행") 값을 넣고, 업데이트는 건드리지 않는다. 시작프로그램 폴더의 `Sumunjang.lnk` 바로가기도 켜짐으로 보고, 설정을 바꿀 때 이 값으로 옮긴다.
 - 앱은 하나만 뜬다. 다시 실행하면 떠 있는 창을 보인다(`tauri-plugin-single-instance`).
 

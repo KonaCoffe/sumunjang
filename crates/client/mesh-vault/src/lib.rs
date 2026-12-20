@@ -137,7 +137,7 @@ impl<S: Sealer> Vault for SealedFileVault<S> {
     }
 }
 
-/// 이 OS의 사용자 금고. `service`는 앱마다 다르게 준다(예: `dev.sumunjang.app`).
+/// 이 OS의 사용자 금고. `service`는 앱마다 다르게 준다(예: `com.konnacoffe.sumunjang`).
 pub fn native(service: &str) -> Result<Box<dyn Vault>> {
     check_key(service)?;
     #[cfg(target_os = "macos")]
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn keys_are_checked() {
-        for good in ["a", "sso_session", "dev.sumunjang.app", "x-1"] {
+        for good in ["a", "sso_session", "com.konnacoffe.sumunjang", "x-1"] {
             check_key(good).unwrap();
         }
         for bad in ["", ".hidden", "../x", "a/b", "a\\b", "공백 키", &"k".repeat(65)] {
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     #[ignore]
     fn macos_keychain_roundtrip() {
-        let v = native("dev.sumunjang.vault.test").unwrap();
+        let v = native("com.konnacoffe.sumunjang.vault.test").unwrap();
         exercise(v.as_ref());
     }
 }

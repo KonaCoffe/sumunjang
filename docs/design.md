@@ -475,7 +475,7 @@ sequenceDiagram
 #### 4.5.1 구현 (`apps/sumunjang-app`, `web/app`)
 
 - **프로세스와 권한**: 앱은 사용자 권한으로만 돈다. agent와는 IPC(Unix 소켓 `/var/run/sumunjang.sock`, named pipe `\\.\pipe\sumunjang`, 줄 단위 JSON)를 `AgentLink` trait 뒤에서 쓴다. 등록은 `login` 요청에 `hostname`(선택, `serde(default)`)을 더해 기기 이름을 넘긴다.
-- **SSO**: 브라우저 + PKCE(S256), 리디렉트는 루프백 고정 포트 `http://127.0.0.1:19877/callback`(mesh-identity가 `redirect_uri`를 정확히 비교하므로 동적 포트는 쓰지 않는다). 서버에 공개 클라이언트 `sumunjang-app`(PKCE 필수, 위 리디렉트)을 관리자가 등록해야 한다. 토큰은 금고(`dev.sumunjang.app`/`sso_session`)에 둔다.
+- **SSO**: 브라우저 + PKCE(S256), 리디렉트는 루프백 고정 포트 `http://127.0.0.1:19877/callback`(mesh-identity가 `redirect_uri`를 정확히 비교하므로 동적 포트는 쓰지 않는다). 서버에 공개 클라이언트 `sumunjang-app`(PKCE 필수, 위 리디렉트)을 관리자가 등록해야 한다. 토큰은 금고(`com.konnacoffe.sumunjang`/`sso_session`)에 둔다.
 - **트레이**: 상태·연결 전환·출구 요약(읽기 전용)·창 열기·종료. 창을 닫으면 열린 세션이 있을 때만 숨기고, 없으면 창(WebView)을 닫아 해제한다. 트레이 메뉴에서 다시 만든다.
 - **capability**: 앱 명령 + `core:event:allow-listen/unlisten` + `core:window:allow-start-dragging`·`allow-set-fullscreen`·`allow-is-fullscreen`만 허용. `tauri.conf.json`의 `freezePrototype`은 끈다(켜면 xterm이 초기화 중에 죽는다). 파일·셸·HTTP 플러그인은 없다. CSP는 `'self'`와 IPC만 허용해 외부 콘텐츠를 불러오지 않는다.
 - **SSH**: `term-session`의 Terminal 세션을 앱 안에서 연다. 출력은 Tauri channel(날 바이트) → xterm.js. VNC와 `embedded: false`인 RDP는 외부 뷰어.

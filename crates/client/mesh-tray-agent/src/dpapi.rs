@@ -9,9 +9,9 @@ pub struct PersistedSession {
     pub user: UserInfo,
 }
 
-/// 금고 서비스 이름과 키. Windows는 `%LOCALAPPDATA%\Sumunjang\vault\dev.sumunjang.tray\session.dpapi`
+/// 금고 서비스 이름과 키. Windows는 `%LOCALAPPDATA%\Sumunjang\vault\com.konnacoffe.sumunjang.tray\session.dpapi`
 /// (DPAPI CurrentUser), macOS는 로그인 Keychain. 그 밖의 OS는 저장하지 않는다(평문 금지).
-const VAULT_SERVICE: &str = "dev.sumunjang.tray";
+const VAULT_SERVICE: &str = "com.konnacoffe.sumunjang.tray";
 const VAULT_KEY: &str = "session";
 
 fn vault() -> Result<Box<dyn mesh_vault::Vault>> {
