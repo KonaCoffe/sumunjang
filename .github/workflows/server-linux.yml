@@ -1,15 +1,26 @@
-# 배포용 sumunjang-server Linux x86_64 바이너리(웹 콘솔 내장)를 만들어 아티팩트로 올린다. 설명은 docs/ci.md.
-# 개발 PC에 docker가 없을 때 쓴다. 수동 실행만 한다.
+# 배포용 sumunjang-server Linux x86_64 바이너리(웹 콘솔 내장)와 설치 묶음을 만들어 아티팩트로 올린다. 설명은 docs/ci.md,
+# 설치 절차는 docs/server-install.md. 개발 PC에 docker가 없을 때 쓴다. 수동 실행만 한다.
 #
 #   gh workflow run server-linux -R <저장소> --ref main
-#   gh run download <run-id> -R <저장소> -n sumunjang-server-linux-x86_64 -D dist
+#   gh run download <run-id> -R <저장소> -n sumunjang-server-linux-x86_64 -D sumunjang-server
+#   cd sumunjang-server && sudo bash install.sh install --domain mesh.example.com --email ops@example.com
+#
+# Docker 실행 이미지도 만든다(아티팩트 sumunjang-server-docker-image, `docker load`). push_image를 켜면
+# ghcr.io/<소유자>/sumunjang-server:<버전>과 :latest로 올린다(저장소가 private이면 패키지도 private).
+#   gh workflow run server-linux -R <저장소> --ref main -f push_image=true
 name: server-linux
 
 on:
   workflow_dispatch:
+    inputs:
+      push_image:
+        description: Docker 이미지를 GHCR에 올린다
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   build:
@@ -23,9 +34,88 @@ jobs:
           docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build \
             --target export --output type=local,dest=dist .
           file dist/sumunjang-server
+      # 설치 묶음: 바이너리와 install.sh가 쓰는 파일을 한 폴더에 둔다(install.sh는 옆의 sumunjang-server를 쓴다).
+      - name: 설치 묶음
+        run: |
+          cp deploy/linux/install.sh deploy/linux/backup.sh deploy/linux/restore.sh \
+             deploy/linux/sumunjang-server.service deploy/linux/sumunjang-backup.service deploy/linux/sumunjang-backup.timer \
+             deploy/linux/sumunjang.env.example deploy/linux/mesh-server.example.json dist/
           (cd dist && sha256sum sumunjang-server > sumunjang-server.sha256 && cat sumunjang-server.sha256)
+      # 이 러너(systemd)에 실제로 설치해 서비스로 뜨는지, 관리자 로그인이 되는지, 업데이트·제거가 되는지 본다.
+      - name: 설치 시험
+        run: |
+          set -x
+          export SUMUNJANG_ADMIN_PASSWORD="Ci-$(openssl rand -hex 8)"
+          sudo --preserve-env=SUMUNJANG_ADMIN_PASSWORD bash dist/install.sh install \
+            --domain ci.example.com --cert none --listen 127.0.0.1:4719 --stun none --admin ops
+          systemctl is-active sumunjang-server
+          curl -fsS -o /dev/null http://127.0.0.1:4719/
+          printf '{"username":"ops","password":"%s"}' "$SUMUNJANG_ADMIN_PASSWORD" \
+            | curl -fsS -o /dev/null -H 'content-type: application/json' --data-binary @- http://127.0.0.1:4719/api/admin/login
+          sudo bash dist/install.sh update
+          systemctl is-active sumunjang-server
+          sudo bash dist/install.sh uninstall --purge
+          ! systemctl is-active sumunjang-server
+          test ! -e /var/lib/sumunjang && test ! -e /etc/sumunjang
+      - name: 실패 때 서비스 로그
+        if: failure()
+        run: sudo journalctl -u sumunjang-server -n 100 --no-pager || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sumunjang-server-linux-x86_64
           path: dist/
           retention-days: 14
+      # 실행 이미지. 앞 단계의 빌드 캐시를 그대로 쓴다.
+      - name: docker build (runtime)
+        run: |
+          docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build \
+            --target runtime --load -t sumunjang-server:ci .
+      # 환경 변수로 설정·첫 관리자를 만들고, 다시 시작해도 데이터와 관리자가 남는지 본다.
+      - name: Docker 이미지 시험
+        run: |
+          set -x
+          PW="Ci-$(openssl rand -hex 8)"
+          docker volume create sj-ci
+          docker run -d --name sj-ci --read-only --tmpfs /tmp -p 127.0.0.1:4720:4000 -v sj-ci:/var/lib/sumunjang \
+            -e SUMUNJANG_DOMAIN=ci.example.com -e SUMUNJANG_CERT=none -e SUMUNJANG_STUN=none \
+            -e SUMUNJANG_ADMIN_USER=ops -e SUMUNJANG_ADMIN_PASSWORD="$PW" sumunjang-server:ci
+          login() {
+            for i in $(seq 1 20); do curl -fsS -o /dev/null http://127.0.0.1:4720/ && break; sleep 1; done
+            printf '{"username":"ops","password":"%s"}' "$PW" \
+              | curl -fsS -o /dev/null -H 'content-type: application/json' --data-binary @- http://127.0.0.1:4720/api/admin/login
+          }
+          login
+          docker stop -t 20 sj-ci
+          test "$(docker inspect -f '{{.State.ExitCode}}' sj-ci)" = 0
+          docker rm sj-ci
+          docker run -d --name sj-ci --read-only --tmpfs /tmp -p 127.0.0.1:4720:4000 -v sj-ci:/var/lib/sumunjang \
+            -e SUMUNJANG_DOMAIN=ci.example.com -e SUMUNJANG_CERT=none -e SUMUNJANG_STUN=none sumunjang-server:ci
+          login
+          docker logs sj-ci 2>&1 | tail -n 20
+          docker rm -f sj-ci && docker volume rm sj-ci
+      - name: 실패 때 컨테이너 로그
+        if: failure()
+        run: docker logs sj-ci 2>&1 | tail -n 100 || true
+      - name: 이미지 저장
+        run: |
+          mkdir -p image
+          docker save sumunjang-server:ci | gzip > image/sumunjang-server-image.tar.gz
+          ls -lh image
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sumunjang-server-docker-image
+          path: image/
+          retention-days: 14
+      - name: GHCR에 올리기
+        if: inputs.push_image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ver="$(sed -n 's/^version *= *"\([0-9.]*\)".*/\1/p' Cargo.toml | head -1)"
+          repo="ghcr.io/$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')/sumunjang-server"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for tag in "$ver" latest; do
+            docker tag sumunjang-server:ci "$repo:$tag"
+            docker push "$repo:$tag"
+          done

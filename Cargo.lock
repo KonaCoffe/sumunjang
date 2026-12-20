@@ -7869,6 +7869,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "windows-service",
 ]
 
 [[package]]

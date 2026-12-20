@@ -34,6 +34,10 @@ anyhow.workspace = true
 rustls.workspace = true
 tokio-util = { workspace = true, features = ["io"] }
 
+# Windows 서비스(SCM)로 실행(`--service`). 클라이언트 mesh-agent와 같은 판.
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+
 [dev-dependencies]
 tower.workspace = true
 mesh-ts-compat = { path = "../../crates/server/mesh-ts-compat", features = ["test-util"] }

@@ -907,6 +907,34 @@ pub struct VerifiedAdmin {
     pub super_admin: bool,
 }
 
+pub use dynamic_db::InstallAdmin;
+
+/// 설치 프로그램용: 서버를 띄우지 않고 SSO DB를 열어 첫 관리자(SUPER_ADMIN)를 만든다.
+/// 경로는 [`IdentityOptions`]의 `config_path`·`db_path`와 같은 것을 준다. 관리자가 이미 있으면 바꾸지 않는다.
+pub fn install_admin(
+    config_path: std::path::PathBuf,
+    db_path: String,
+    username: &str,
+    password: &str,
+) -> anyhow::Result<InstallAdmin> {
+    let db = DynamicDatabaseEngine::init_with_options(Some(config_path), Some(db_path))?;
+    let out = db.install_admin(username, password);
+    db.checkpoint_on_shutdown();
+    out
+}
+
+/// 설치 프로그램용: 로그인할 수 있는 관리자가 이미 있는지(공개 기본값 `admin`/`admin`만 있으면 없는 것으로 본다).
+/// SSO DB 파일이 아직 없으면 만들지 않고 `false`.
+pub fn has_admin(config_path: std::path::PathBuf, db_path: String) -> anyhow::Result<bool> {
+    if !std::path::Path::new(&db_path).exists() {
+        return Ok(false);
+    }
+    let db = DynamicDatabaseEngine::init_with_options(Some(config_path), Some(db_path))?;
+    let admins = db.list_admin_accounts()?;
+    let only_default = admins.len() == 1 && admins[0].admin_id.eq_ignore_ascii_case("admin") && db.authenticate_user("admin", "admin").is_ok();
+    Ok(!admins.is_empty() && !only_default)
+}
+
 /// 통합 서버(`sumunjang-server`)에 꽂는 SSO 모듈.
 pub struct Identity {
     state: Arc<AppState>,

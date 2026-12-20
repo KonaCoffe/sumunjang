@@ -59,6 +59,14 @@ pub struct BootstrapAdmin {
     pub password: Option<String>,
 }
 
+/// 설치 프로그램의 첫 관리자 만들기 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallAdmin {
+    Created(String),
+    /// 관리자가 이미 있어 아무것도 바꾸지 않았다(있는 관리자 아이디들).
+    AlreadyExists(Vec<String>),
+}
+
 fn split_roles(csv: &str) -> Vec<String> {
     csv.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }
@@ -339,6 +347,64 @@ impl DynamicDatabaseEngine {
         anyhow::ensure!(self.admin_account(&username).is_some(), "첫 관리자 '{username}'를 만들지 못했습니다(역할 열·사용자 조회 질의를 확인하세요)");
         self.log_audit("ADMIN_BOOTSTRAP", &username, "SYSTEM", "Bootstrap admin password set (must change at first login)");
         Ok(Some(BootstrapAdmin { username, password: if supplied.is_some() { None } else { Some(password) } }))
+    }
+
+    /// 설치 프로그램이 운영자에게 받은 아이디·비밀번호로 첫 관리자(SUPER_ADMIN)를 만든다(`sumunjang-server --init-admin`).
+    /// 관리자가 이미 있으면 아무것도 바꾸지 않는다(재설치·업데이트에서 비밀번호를 덮지 않는다).
+    /// 운영자가 직접 고른 비밀번호라 다음 로그인 때 바꾸라고 하지 않지만, 비밀번호 정책은 그대로 검사한다.
+    /// 공개 기본값 `admin`/`admin` 관리자가 남아 있으면 그 비밀번호는 무작위 초기값으로 바꿔 막는다.
+    pub fn install_admin(&self, username: &str, password: &str) -> Result<InstallAdmin> {
+        anyhow::ensure!(self.is_embedded_user_db(), "사용자 DB가 외부 DBMS라 설치 중에 관리자를 만들 수 없습니다");
+        let username = username.trim();
+        anyhow::ensure!(
+            !username.is_empty()
+                && username.len() <= 64
+                && username.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@')),
+            "관리자 아이디는 영문·숫자와 . _ - @ 로 64자 이내여야 합니다"
+        );
+        let cfg = self.current_config();
+        if let Some(msg) = crate::password_reset::password_policy_violation(password, username, cfg.password_reset.min_length) {
+            anyhow::bail!("{msg}");
+        }
+        let table = cfg.password_reset.user_table.clone();
+        let admins = self.list_admin_accounts()?;
+        let admin_is_admin = admins.iter().any(|a| a.admin_id.eq_ignore_ascii_case("admin"));
+        let legacy_default = admin_is_admin && self.authenticate_user("admin", "admin").is_ok();
+        if !admins.is_empty() && !legacy_default {
+            return Ok(InstallAdmin::AlreadyExists(admins.into_iter().map(|a| a.admin_id).collect()));
+        }
+        self.require_roles_column()?;
+        let hash = compute_hash_hex("argon2id", password.trim()).ok_or_else(|| anyhow!("비밀번호를 해시하지 못했습니다"))?;
+        if legacy_default && username.eq_ignore_ascii_case("admin") {
+            self.set_embedded_user_password(&table, "admin", &hash)?;
+        } else {
+            if legacy_default {
+                let random = mesh_common::generate_random_secret()[..24].to_string();
+                let h = compute_hash_hex("argon2id", &random).ok_or_else(|| anyhow!("비밀번호를 해시하지 못했습니다"))?;
+                self.set_embedded_user_password(&table, "admin", &format!("{}{}", mesh_common::INITIAL_PASSWORD_PREFIX, h))?;
+                self.expire_password("admin");
+            }
+            anyhow::ensure!(
+                !self.embedded_username_taken(&table, username)?,
+                "아이디 '{username}'는 이미 일반 사용자가 쓰고 있습니다. 다른 아이디를 고르세요"
+            );
+            self.create_embedded_user(
+                &table,
+                &NewEmbeddedUser {
+                    username: username.to_string(),
+                    password_hash: hash.clone(),
+                    name: "시스템 관리자".into(),
+                    email: None,
+                    department: None,
+                    roles: vec![STORED_SUPER_ADMIN.to_string()],
+                },
+            )?;
+        }
+        self.record_password_change(username, &hash, chrono::Utc::now().timestamp(), cfg.password_policy.history_count as usize);
+        self.rebuild_snapshot_from_db("ADMIN_INSTALL")?;
+        anyhow::ensure!(self.admin_account(username).is_some(), "관리자 '{username}'를 만들지 못했습니다(역할 열·사용자 조회 질의를 확인하세요)");
+        self.log_audit("ADMIN_INSTALL", username, "SYSTEM", "Initial admin created by the installer");
+        Ok(InstallAdmin::Created(username.to_string()))
     }
 
     pub fn get_admin_notification_prefs(&self, admin_id: &str) -> AdminNotificationPrefs {
