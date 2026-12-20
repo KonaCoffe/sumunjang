@@ -198,7 +198,7 @@
     .shell { grid-template-columns: minmax(0, 1fr); }
     .side { position: fixed; left: 0; top: 0; z-index: 30; width: 260px; transform: translateX(-100%); transition: transform var(--dur); box-shadow: var(--shadow-2); }
     .side.open { transform: none; }
-    .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.35); border: 0; }
+    .scrim { display: block; position: fixed; inset: 0; z-index: 20; background: rgb(30 36 34 / 0.35); border: 0; }
     .menu { display: inline-flex; }
     .top { padding: 8px var(--sp-4); }
     .srv { display: none; }

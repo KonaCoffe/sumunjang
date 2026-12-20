@@ -75,7 +75,7 @@
   }
   .dlg.s { width: min(420px, calc(100vw - 32px)); }
   .dlg.l { width: min(800px, calc(100vw - 32px)); }
-  .dlg::backdrop { background: rgb(10 12 16 / 0.45); }
+  .dlg::backdrop { background: rgb(30 36 34 / 0.45); }
   .dlg[open] { display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-6); }
   header h2 { flex: 1; font-size: var(--fs-16); }

@@ -5,21 +5,22 @@
 
 :root {
   color-scheme: light;
-  --bg: #F7F8FA;
-  --surface: #FFFFFF;
-  --surface-2: #F0F2F5;
-  --border: #DDE1E7;
-  --text: #1B1F27;
-  --text-muted: #5B6472;
-  --accent: #2F6FEB;
-  --ok: #1F8A4C;
-  --warn: #9A5C00;
-  --danger: #C8362E;
-  --relay: #7A4FD0;
-  --locked: #5B6472;
+  /* 단청 팔레트(docs/design-system.md): 회벽 바탕, 먹 글자, 군청 강조, 뇌록 정상, 황토 경고, 석간주 위험. */
+  --bg: #E8ECEA;          /* 회벽 */
+  --surface: #F6F8F7;     /* 종이 */
+  --surface-2: #DCE2DF;   /* 짙은 회벽 */
+  --border: #C9D1CD;      /* 선 */
+  --text: #1E2422;        /* 먹 */
+  --text-muted: #4F5A56;  /* 옅은 먹 */
+  --accent: #2B3F7E;      /* 군청 */
+  --ok: #3D7566;          /* 뇌록 */
+  --warn: #A87A1E;        /* 황토(글자·아이콘이 3:1을 넘게 조금 짙게) */
+  --danger: #8A3A2B;      /* 석간주 */
+  --relay: #6A3D6E;       /* 자적 */
+  --locked: #4F5A56;
 
   /* 강조 색 위의 글자, 강조 색 옅은 바탕(선택 행 등). 2장 색에서 파생 */
-  --on-accent: #FFFFFF;
+  --on-accent: #F6F8F7;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --danger-soft: color-mix(in srgb, var(--danger) 10%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 10%, transparent);
@@ -32,12 +33,15 @@
    * 4.5:1에 못 미쳐, 검정 쪽으로 조금 섞어 맞춘다(아이콘·테두리는 3:1이면 되므로 원래 색). */
   --accent-text: color-mix(in srgb, var(--accent) 85%, #000);
   --ok-text: color-mix(in srgb, var(--ok) 80%, #000);
-  --warn-text: color-mix(in srgb, var(--warn) 90%, #000);
+  --warn-text: color-mix(in srgb, var(--warn) 55%, #000);
   --danger-text: color-mix(in srgb, var(--danger) 90%, #000);
   --relay-text: color-mix(in srgb, var(--relay) 90%, #000);
 
-  --font-ui: "Segoe UI Variable", "Segoe UI", -apple-system, "SF Pro Text", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-  --font-mono: "Cascadia Mono", "SF Mono", Menlo, Consolas, "D2Coding", monospace;
+  /* 글꼴(docs/design-system.md): 제목·로고는 고운바탕, 본문은 IBM Plex Sans KR, 실제 값(IP, 경로, 지문, 시각)은
+   * IBM Plex Mono. 화면 글자만 담은 서브셋이 fonts/에 있고(`npm run fonts`), 없는 글자는 시스템 글꼴로 대체된다. */
+  --font-serif: "Gowun Batang", "Batang", "AppleMyungjo", serif;
+  --font-ui: "IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "IBM Plex Mono", "Consolas", "SF Mono", Menlo, monospace;
   --fs-12: 12px;
   --fs-13: 13px;
   --fs-14: 14px;
@@ -70,19 +74,19 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #16181D;
-    --surface: #1E2128;
-    --surface-2: #262A33;
-    --border: #343944;
-    --text: #E7EAF0;
-    --text-muted: #9AA3B2;
-    --accent: #5B8DEF;
-    --ok: #3FB673;
-    --warn: #E0A030;
-    --danger: #EF6A60;
-    --relay: #A685F0;
-    --locked: #9AA3B2;
-    --on-accent: #0E1116;
+    --bg: #171C1A;
+    --surface: #1F2523;
+    --surface-2: #28302D;
+    --border: #3A4441;
+    --text: #E8ECEA;
+    --text-muted: #A3ADA9;
+    --accent: #8EA2E0;
+    --ok: #72B5A1;
+    --warn: #D9AE52;
+    --danger: #E08A76;
+    --relay: #C39AC6;
+    --locked: #A3ADA9;
+    --on-accent: #141A2E;
     --accent-text: color-mix(in srgb, var(--accent) 85%, #fff);
     --ok-text: var(--ok);
     --warn-text: var(--warn);
@@ -95,19 +99,19 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #16181D;
-  --surface: #1E2128;
-  --surface-2: #262A33;
-  --border: #343944;
-  --text: #E7EAF0;
-  --text-muted: #9AA3B2;
-  --accent: #5B8DEF;
-  --ok: #3FB673;
-  --warn: #E0A030;
-  --danger: #EF6A60;
-  --relay: #A685F0;
-  --locked: #9AA3B2;
-  --on-accent: #0E1116;
+  --bg: #171C1A;
+  --surface: #1F2523;
+  --surface-2: #28302D;
+  --border: #3A4441;
+  --text: #E8ECEA;
+  --text-muted: #A3ADA9;
+  --accent: #8EA2E0;
+  --ok: #72B5A1;
+  --warn: #D9AE52;
+  --danger: #E08A76;
+  --relay: #C39AC6;
+  --locked: #A3ADA9;
+  --on-accent: #141A2E;
   --accent-text: color-mix(in srgb, var(--accent) 85%, #fff);
   --ok-text: var(--ok);
   --warn-text: var(--warn);
