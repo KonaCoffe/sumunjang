@@ -3,7 +3,7 @@
 # 앱 번들 안 Contents/Resources/agent/install.sh로 들어간다(embed-agent.sh). .pkg의 postinstall과 같은 일을 한다.
 #
 # 인자: $1 번들 안 agent 폴더(mesh-agent, com.konnacoffe.sumunjang.agent.plist, 있으면 sumunjang-tailscale이 있는 곳)
-#       $2 서버 주소(선택). https만 받고, 설정 파일이 없을 때만 쓴다(관리자가 둔 설정은 덮지 않는다).
+#       $2 서버 주소(선택). http·https만 받고, 설정 파일이 없을 때만 쓴다(관리자가 둔 설정은 덮지 않는다).
 #
 # 실행 파일은 root 소유 위치(/Library/Sumunjang)로 복사해서 돌린다. 앱 번들은 사용자가 고칠 수 있는 곳이라 거기서 직접 돌리지 않는다.
 set -euo pipefail
@@ -21,7 +21,7 @@ CONF_DIR="/Library/Application Support/Sumunjang"
 [ -f "$SRC/$LABEL.plist" ] || die "번들 안에 $LABEL.plist가 없습니다"
 plutil -lint "$SRC/$LABEL.plist" >/dev/null || die "$LABEL.plist 형식 오류"
 if [ -n "$URL" ]; then
-    [[ "$URL" =~ ^https://[A-Za-z0-9.:-]+(/[A-Za-z0-9._~/-]*)?$ ]] || die "서버 주소는 https:// 주소여야 합니다"
+    [[ "$URL" =~ ^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._~/-]*)?$ ]] || die "서버 주소는 http:// 또는 https:// 주소여야 합니다"
 fi
 
 install -d -m 0755 -o root -g wheel /Library/Sumunjang /Library/Logs/Sumunjang "$CONF_DIR"

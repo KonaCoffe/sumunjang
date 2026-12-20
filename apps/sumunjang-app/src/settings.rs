@@ -56,8 +56,8 @@ impl Default for Settings {
 pub enum SettingsError {
     #[error("서버 주소가 올바르지 않습니다: {0}")]
     BadUrl(String),
-    #[error("https 주소만 쓸 수 있습니다(개발용 localhost 예외)")]
-    NotHttps,
+    #[error("http:// 또는 https:// 주소만 쓸 수 있습니다")]
+    BadScheme,
     #[error("기기 이름은 1~63자의 영문·숫자·하이픈이어야 합니다")]
     BadDeviceName,
     #[error("설정 파일 오류: {0}")]
@@ -65,7 +65,7 @@ pub enum SettingsError {
 }
 
 /// 서버 주소를 정규화한다. 스킴이 없으면 https를 붙이고, 쿼리·조각·사용자 정보는 거절한다.
-/// https만 받는다. 개발용으로 `http://localhost`·`127.0.0.1`·`[::1]`은 허용한다(agent와 같은 규칙).
+/// http·https를 받는다(agent와 같은 규칙).
 pub fn normalize_server_url(input: &str) -> Result<String, SettingsError> {
     let s = input.trim();
     if s.is_empty() {
@@ -77,10 +77,8 @@ pub fn normalize_server_url(input: &str) -> Result<String, SettingsError> {
     if !u.username().is_empty() || u.password().is_some() || u.query().is_some() || u.fragment().is_some() {
         return Err(SettingsError::BadUrl("사용자 정보·쿼리·조각은 넣을 수 없습니다".into()));
     }
-    match u.scheme() {
-        "https" => {}
-        "http" if matches!(host, "localhost" | "127.0.0.1" | "[::1]") => {}
-        _ => return Err(SettingsError::NotHttps),
+    if host.is_empty() || !matches!(u.scheme(), "https" | "http") {
+        return Err(SettingsError::BadScheme);
     }
     Ok(u.as_str().trim_end_matches('/').to_string())
 }
@@ -204,8 +202,8 @@ mod tests {
         assert_eq!(normalize_server_url("https://hs.example.com:8443/mesh/").unwrap(), "https://hs.example.com:8443/mesh");
         assert_eq!(normalize_server_url("http://localhost:8080").unwrap(), "http://localhost:8080");
         assert_eq!(normalize_server_url("http://127.0.0.1:8080").unwrap(), "http://127.0.0.1:8080");
-        assert_eq!(normalize_server_url("http://hs.example.com"), Err(SettingsError::NotHttps));
-        assert_eq!(normalize_server_url("ftp://hs.example.com"), Err(SettingsError::NotHttps));
+        assert_eq!(normalize_server_url("http://192.168.0.10:4000/").unwrap(), "http://192.168.0.10:4000");
+        assert_eq!(normalize_server_url("ftp://hs.example.com"), Err(SettingsError::BadScheme));
         for bad in ["", "https://", "https://u:p@hs.example.com", "https://hs.example.com/?a=1", "https://hs.example.com/#x"] {
             assert!(normalize_server_url(bad).is_err(), "{bad}");
         }
@@ -243,7 +241,8 @@ mod tests {
         assert_eq!((none.server_url.as_str(), none.server_locked, none.onboarded), ("", false, false));
         let other = load(dir.path(), &preset("other.corp.example"));
         assert_eq!((other.server_url.as_str(), other.onboarded, other.theme.as_str()), ("https://other.corp.example", false, "dark"));
-        assert_eq!(load(dir.path(), &preset("http://not-https.example")).server_url, "");
+        assert_eq!(load(dir.path(), &preset("http://plain.example")).server_url, "http://plain.example");
+        assert_eq!(load(dir.path(), &preset("ftp://x.example")).server_url, "");
         std::fs::write(path(dir.path()), b"{broken").unwrap();
         assert_eq!(load(dir.path(), &none_src), Settings::default());
         assert!(dir.path().join("settings.json.bad").exists());

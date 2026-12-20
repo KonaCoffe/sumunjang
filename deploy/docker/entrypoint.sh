@@ -4,7 +4,10 @@
 #
 # 설정 파일을 직접 쓰려면 $SUMUNJANG_CONFIG(기본 /etc/sumunjang/mesh-server.json)에 마운트한다. 그때 설정 변수는 무시한다.
 # 마운트하지 않으면 시작할 때마다 아래 변수로 새로 만든다(변수를 바꾸고 다시 시작하면 반영된다).
-#   SUMUNJANG_DOMAIN        게이트웨이 도메인(필수)
+#   SUMUNJANG_DOMAIN        게이트웨이 도메인(필수. SUMUNJANG_PUBLIC_URL을 주면 그 호스트를 쓴다)
+#   SUMUNJANG_PUBLIC_URL    사용자·클라이언트가 접속할 주소(기본 https://<도메인>). IP·http로 둘 때 준다.
+#                           예: SUMUNJANG_CERT=none SUMUNJANG_PUBLIC_URL=http://192.168.0.10:4000
+#                           http는 토큰·기기 키가 평문으로 오가므로 신뢰하는 사내망에서만 쓴다
 #   SUMUNJANG_CERT          acme(기본) | self-signed | none
 #   SUMUNJANG_EMAIL         ACME 연락 이메일(acme일 때 필수)
 #   SUMUNJANG_ACME_STAGING  1이면 Let's Encrypt 스테이징
@@ -61,6 +64,13 @@ mkdir -p "$DATA"
 if [ ! -f "$CONF" ]; then
   DOMAIN="${SUMUNJANG_DOMAIN:-}"
   CERT="${SUMUNJANG_CERT:-acme}"
+  PUBLIC_URL="${SUMUNJANG_PUBLIC_URL:-}"
+  PUBLIC_URL="${PUBLIC_URL%/}"
+  if [ -n "$PUBLIC_URL" ]; then
+    PU_HOST="$(printf '%s' "$PUBLIC_URL" | sed -n 's#^https\{0,1\}://\([A-Za-z0-9.-][A-Za-z0-9.-]*\)\(:[0-9][0-9]*\)\{0,1\}$#\1#p')"
+    [ -n "$PU_HOST" ] || die "SUMUNJANG_PUBLIC_URL은 http(s)://호스트[:포트] 형식이어야 합니다: $PUBLIC_URL"
+    [ -n "$DOMAIN" ] || DOMAIN="$PU_HOST"
+  fi
   [ -n "$DOMAIN" ] || die "SUMUNJANG_DOMAIN을 주세요(또는 설정 파일을 $CONF 에 마운트)"
   case "$DOMAIN" in *[!A-Za-z0-9.-]*) die "SUMUNJANG_DOMAIN 형식이 올바르지 않습니다: $DOMAIN";; esac
   # 메시 대역: 값을 주면 그것을, random(기본)이면 처음 고른 값을 볼륨에 적어 두고 계속 쓴다(기기 주소가 바뀌지 않게).
@@ -105,7 +115,7 @@ if [ ! -f "$CONF" ]; then
   cat >"$CONF" <<EOF
 {
   "listen": "$LISTEN",
-  "public_url": "https://$DOMAIN",
+  "public_url": "${PUBLIC_URL:-https://$DOMAIN}",
   "data_dir": "$DATA",$STUN_LINE
   "control": {
     "ipv4_pool": "$POOL",
