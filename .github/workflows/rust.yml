@@ -56,8 +56,8 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # PR 캐시는 main을 읽기만 한다. 저장소 캐시 10GB를 main 한 벌로 아낀다.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # PR 캐시는 develop을 읽기만 한다. 저장소 캐시 10GB를 기본 브랜치 develop 한 벌로 아낀다.
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
       - name: cargo test
         run: cargo test --locked --workspace --exclude mesh-tray-agent
       - name: clippy 경고 수 확인(기준선 ci/clippy-baseline.json)
@@ -76,7 +76,7 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
       # 서버 crate는 Linux에서만 돈다(design.md 1장). Windows에서는 클라이언트와 공용 crate만 시험한다.
       - name: cargo test (클라이언트·공용, mesh-tray-agent 포함)
         run: |
@@ -87,7 +87,7 @@ jobs:
 
   linux-arm64:
     # 게이트웨이 호스트가 arm64일 수 있어 서버와 agent가 빌드되는지만 본다. 시험은 x86_64 Linux 잡이 맡는다.
-    # 분을 아끼려고 PR에서는 돌리지 않는다(main push와 수동 실행만).
+    # 분을 아끼려고 PR에서는 돌리지 않는다(수동 실행만).
     name: build (linux arm64, server·agent)
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04-arm
@@ -99,6 +99,6 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
       - name: cargo build
         run: cargo build --locked -p sumunjang-server -p mesh-agent
