@@ -371,7 +371,7 @@
   "onb.server.label": "서버 주소",
   "onb.server.hint": "예: mesh.example.com 또는 https://mesh.example.com",
   "onb.server.empty": "서버 주소를 넣으세요.",
-  "onb.server.https": "https 주소만 쓸 수 있습니다.",
+  "onb.server.https": "http:// 또는 https:// 주소만 쓸 수 있습니다.",
   "onb.server.invalid": "주소 형식이 올바르지 않습니다. 사용자 정보, ?, #, 공백, 따옴표는 넣을 수 없습니다.",
   "onb.server.channel": "업데이트 채널",
   "onb.server.channel.stable": "안정판(stable)",

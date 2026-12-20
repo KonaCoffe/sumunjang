@@ -371,7 +371,7 @@
   "onb.server.label": "Server address",
   "onb.server.hint": "For example mesh.example.com or https://mesh.example.com",
   "onb.server.empty": "Enter the server address.",
-  "onb.server.https": "Only https addresses can be used.",
+  "onb.server.https": "Only http:// or https:// addresses can be used.",
   "onb.server.invalid": "The address is not valid. It cannot contain user info, ?, #, spaces or quotes.",
   "onb.server.channel": "Update channel",
   "onb.server.channel.stable": "Stable",
