@@ -1,3 +1,4 @@
+import '@sumunjang/ui-shared/fonts/fonts.css';
 import '@sumunjang/ui-shared/tokens.css';
 import '@sumunjang/ui-shared/base.css';
 import './app.css';

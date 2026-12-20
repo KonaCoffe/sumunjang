@@ -92,7 +92,7 @@
         cursorBlink: true,
         scrollback: 5000,
         allowProposedApi: false,
-        theme: { background: '#1b1d21', foreground: '#e6e6e6' },
+        theme: { background: '#1E2422', foreground: '#DCE2DF' },
       });
       const fitter = new FitAddon();
       term.loadAddon(fitter);
@@ -210,12 +210,12 @@
   .tog { font-size: var(--fs-12); padding: 1px 8px; border: 1px solid var(--border); border-radius: var(--radius-s, 4px); background: transparent; color: inherit; cursor: pointer; }
   .tog:disabled { opacity: 0.45; cursor: default; }
   .note { font-size: var(--fs-12); color: var(--muted, #888); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tog.on { background: var(--selected, rgba(76, 141, 255, 0.2)); border-color: var(--accent, #4c8dff); }
+  .tog.on { background: var(--selected, var(--accent-soft)); border-color: var(--accent); }
   .body { flex: 1; min-height: 0; display: flex; }
   .side { flex: none; min-width: 0; height: 100%; }
   .split { flex: none; width: 5px; cursor: col-resize; background: var(--border); touch-action: none; }
-  .split:hover { background: var(--accent, #4c8dff); }
-  .term { flex: 1; min-width: 0; height: 100%; background: #1b1d21; padding: 6px; box-sizing: border-box; }
+  .split:hover { background: var(--accent); }
+  .term { flex: 1; min-width: 0; height: 100%; background: #1E2422; padding: 6px; box-sizing: border-box; }
   .term :global(.xterm) { height: 100%; }
-  .term:global(.fail) { color: #ff8a80; font-family: var(--font-mono); font-size: 13px; padding: 12px; }
+  .term:global(.fail) { color: #E08A76; font-family: var(--font-mono); font-size: 13px; padding: 12px; }
 </style>
