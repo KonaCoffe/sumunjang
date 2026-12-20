@@ -3,7 +3,7 @@
 # 이 파일들로 관리자 비밀번호를 받아 데몬을 설치·시작하고, 서비스 화면에서 중지·재시작·자동 시작·제거를 한다
 # (apps/sumunjang-app/src/agent_setup.rs).
 #
-#   installer/macos/embed-agent.sh <sumunjang-app.app> <mesh-agent 실행 파일> [sumunjang-tailscale 실행 파일]
+#   installer/macos/embed-agent.sh <Sumunjang.app> <mesh-agent 실행 파일> [sumunjang-tailscale 실행 파일]
 #
 # 넣은 뒤 번들을 임시(ad-hoc) 서명으로 다시 봉인한다. 배포 서명은 build-pkg.sh가 이 뒤에 덮어쓴다.
 set -euo pipefail

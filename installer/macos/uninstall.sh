@@ -8,7 +8,8 @@
 set -u
 
 LABEL=dev.sumunjang.agent
-APP=/Applications/sumunjang-app.app
+APP=/Applications/Sumunjang.app
+OLD_APP=/Applications/sumunjang-app.app   # 0.2.x까지의 번들 이름
 
 if [ "$(id -u)" != 0 ]; then
     echo "관리자 권한이 필요합니다: sudo $0 $*" >&2
@@ -33,7 +34,7 @@ pfctl -a com.apple/250.Sumunjang -F all >/dev/null 2>&1 || true
 
 echo "앱을 지웁니다"
 pkill -x sumunjang-app 2>/dev/null || true
-rm -rf "$APP"
+rm -rf "$APP" "$OLD_APP"
 
 if [ "$PURGE" = 1 ]; then
     echo "설정·상태·로그·키체인 항목을 지웁니다"

@@ -6,7 +6,7 @@
 # 결과: target/installer/macos/sumunjang-<버전>-macos-<arch>[-unsigned].pkg
 #   - 구성 요소 dev.sumunjang.agent: /Library/Sumunjang/mesh-agent, /Library/Sumunjang/sumunjang-tailscale, /Library/Sumunjang/uninstall.sh,
 #     /Library/LaunchDaemons/dev.sumunjang.agent.plist (preinstall/postinstall이 데몬을 내리고 올린다)
-#   - 구성 요소 dev.sumunjang.app:   /Applications/sumunjang-app.app (번들 안 Contents/Resources/agent에도 agent가 들어간다:
+#   - 구성 요소 dev.sumunjang.app:   /Applications/Sumunjang.app (번들 안 Contents/Resources/agent에도 agent가 들어간다:
 #     앱이 서비스에 닿지 못하면 관리자 승인 창을 띄워 그것으로 설치·시작한다, embed-agent.sh)
 #
 # 빌드 선택(모두 생략 가능)
@@ -107,11 +107,11 @@ else
     if [ "$ARCH" = universal ]; then
         log "sumunjang-app 빌드(유니버설, $PROFILE)"
         (cd "$ROOT/apps/sumunjang-app" && "$TAURI" build ${TAURI_PROFILE_ARGS[@]+"${TAURI_PROFILE_ARGS[@]}"} --bundles app --target universal-apple-darwin)
-        APP_BUNDLE="$ROOT/target/universal-apple-darwin/$PROFILE/bundle/macos/sumunjang-app.app"
+        APP_BUNDLE="$ROOT/target/universal-apple-darwin/$PROFILE/bundle/macos/Sumunjang.app"
     else
         log "sumunjang-app 빌드($PROFILE)"
         (cd "$ROOT/apps/sumunjang-app" && "$TAURI" build ${TAURI_PROFILE_ARGS[@]+"${TAURI_PROFILE_ARGS[@]}"} --bundles app)
-        APP_BUNDLE="$ROOT/target/$PROFILE/bundle/macos/sumunjang-app.app"
+        APP_BUNDLE="$ROOT/target/$PROFILE/bundle/macos/Sumunjang.app"
     fi
 fi
 [ -d "$APP_BUNDLE" ] || die "앱 번들이 없습니다: $APP_BUNDLE"
@@ -131,9 +131,9 @@ if [ -n "${SUMUNJANG_SERVER_URL:-}" ]; then
     printf '{"server_url":"%s"}\n' "$SUMUNJANG_SERVER_URL" > "$AGENT_ROOT/Library/Sumunjang/agent.default.json"
     chmod 0644 "$AGENT_ROOT/Library/Sumunjang/agent.default.json"
 fi
-ditto --noextattr --noqtn "$APP_BUNDLE" "$APP_ROOT/sumunjang-app.app"
+ditto --noextattr --noqtn "$APP_BUNDLE" "$APP_ROOT/Sumunjang.app"
 # 앱만 따로 받아 쓰는 경우(.dmg 등)에도 앱이 서비스를 설치할 수 있게 agent를 번들 안에도 넣는다.
-"$HERE/embed-agent.sh" "$APP_ROOT/sumunjang-app.app" "$AGENT_BIN" "$TS_BIN" >/dev/null
+"$HERE/embed-agent.sh" "$APP_ROOT/Sumunjang.app" "$AGENT_BIN" "$TS_BIN" >/dev/null
 # 빌드 과정에서 붙은 확장 속성(quarantine 등)이 설치본에 따라가지 않게 한다.
 xattr -cr "$AGENT_ROOT" "$APP_ROOT" 2>/dev/null || true
 
@@ -143,19 +143,19 @@ if [ -n "${SUMUNJANG_MAC_APP_IDENTITY:-}" ]; then
     log "codesign: $SUMUNJANG_MAC_APP_IDENTITY"
     CS=(codesign --force --timestamp --options runtime --sign "$SUMUNJANG_MAC_APP_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"})
     "${CS[@]}" --identifier dev.sumunjang.agent "$AGENT_ROOT/Library/Sumunjang/mesh-agent"
-    "${CS[@]}" --identifier dev.sumunjang.agent "$APP_ROOT/sumunjang-app.app/Contents/Resources/agent/mesh-agent"
+    "${CS[@]}" --identifier dev.sumunjang.agent "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/mesh-agent"
     "${CS[@]}" --identifier dev.sumunjang.mesh.tailscale "$AGENT_ROOT/Library/Sumunjang/sumunjang-tailscale"
-    "${CS[@]}" --identifier dev.sumunjang.mesh.tailscale "$APP_ROOT/sumunjang-app.app/Contents/Resources/agent/sumunjang-tailscale"
+    "${CS[@]}" --identifier dev.sumunjang.mesh.tailscale "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/sumunjang-tailscale"
     APP_CS=("${CS[@]}")
     [ -n "${SUMUNJANG_MAC_ENTITLEMENTS:-}" ] && APP_CS+=(--entitlements "$SUMUNJANG_MAC_ENTITLEMENTS")
     # 번들 안쪽(Frameworks 등)이 있으면 먼저 서명한다. --deep은 쓰지 않는다(Apple 권고).
-    if [ -d "$APP_ROOT/sumunjang-app.app/Contents/Frameworks" ]; then
-        find "$APP_ROOT/sumunjang-app.app/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) \
+    if [ -d "$APP_ROOT/Sumunjang.app/Contents/Frameworks" ]; then
+        find "$APP_ROOT/Sumunjang.app/Contents/Frameworks" -depth \( -name '*.dylib' -o -name '*.framework' \) \
             -exec "${CS[@]}" {} \;
     fi
-    "${APP_CS[@]}" "$APP_ROOT/sumunjang-app.app"
+    "${APP_CS[@]}" "$APP_ROOT/Sumunjang.app"
     codesign --verify --strict --verbose=2 "$AGENT_ROOT/Library/Sumunjang/mesh-agent"
-    codesign --verify --strict --deep --verbose=2 "$APP_ROOT/sumunjang-app.app"
+    codesign --verify --strict --deep --verbose=2 "$APP_ROOT/Sumunjang.app"
     SIGNED=1
 else
     log "codesign 건너뜀(SUMUNJANG_MAC_APP_IDENTITY 없음)"
