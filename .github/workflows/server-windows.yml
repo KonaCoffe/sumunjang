@@ -85,13 +85,14 @@ jobs:
             & "$env:ProgramFiles\SumunjangServer\sumunjang-server.exe" --config "$env:ProgramData\SumunjangServer\mesh-server.json" --has-admin
             # 시험용 일회용 비밀번호와 저장된 해시를 찍어 어떤 값이 해시됐는지 밖에서 대조한다.
             Write-Host "진단: 비밀번호 [$env:SUMUNJANG_ADMIN_PASSWORD]"
+            Get-ChildItem env: | Where-Object Name -match 'SUMUNJANG|PSModulePath|POWERSHELL' | ForEach-Object { Write-Host "진단: env $($_.Name)=$($_.Value)" }
             @'
           import sqlite3, sys
           c = sqlite3.connect(sys.argv[1])
           tables = [r[0] for r in c.execute("select name from sqlite_master where type='table'")]
           print("진단: 테이블", tables)
           for t in tables:
-              if "USER" in t.upper():
+              if t in ("TB_EMP_MASTER", "SSO_USER_PASSWORD"):
                   for r in c.execute("select * from " + t):
                       print("진단:", t, r)
           '@ | Set-Content -Encoding utf8 diag.py
