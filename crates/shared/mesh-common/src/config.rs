@@ -1723,11 +1723,17 @@ pub fn generate_client_secret() -> String {
     generate_sso_auth_key(Some("ksec"), None)
 }
 
+/// 예전 판이 기본 앱에 넣던 고정 client_secret(`ksec_<이름>_2026_default`)인지 본다. 소스에 공개된 값이라 쓰면 안 된다.
+pub fn is_published_default_client_secret(secret: &str) -> bool {
+    secret.starts_with("ksec_") && secret.ends_with("_2026_default")
+}
+
+/// 새 설치의 기본 SSO 앱. client_secret은 부를 때마다 무작위로 만든다(설정 파일에 저장된 값을 쓴다).
 pub fn default_registered_apps() -> Vec<RegisteredSsoApp> {
     vec![
         RegisteredSsoApp {
             client_id: "mesh-tray-agent".to_string(),
-            client_secret: "ksec_tray_master_agent_2026_default".to_string(),
+            client_secret: generate_client_secret(),
             app_name: "Sumunjang Windows Tray SSO 에이전트".to_string(),
             app_type: "tray".to_string(),
             enabled: true,
@@ -1758,7 +1764,7 @@ pub fn default_registered_apps() -> Vec<RegisteredSsoApp> {
         },
         RegisteredSsoApp {
             client_id: "sumunjang-web-portal".to_string(),
-            client_secret: "ksec_web_portal_intranet_2026_default".to_string(),
+            client_secret: generate_client_secret(),
             app_name: "Sumunjang 사내 통합 웹 포털".to_string(),
             app_type: "web".to_string(),
             enabled: true,
@@ -1794,7 +1800,7 @@ pub fn default_registered_apps() -> Vec<RegisteredSsoApp> {
         },
         RegisteredSsoApp {
             client_id: "sumunjang-native-erp".to_string(),
-            client_secret: "ksec_native_erp_client_2026_default".to_string(),
+            client_secret: generate_client_secret(),
             app_name: "Sumunjang Native ERP 데스크톱 앱".to_string(),
             app_type: "native".to_string(),
             enabled: true,
@@ -1822,7 +1828,7 @@ pub fn default_registered_apps() -> Vec<RegisteredSsoApp> {
         },
         RegisteredSsoApp {
             client_id: "sumunjang-external-relay-demo".to_string(),
-            client_secret: "ksec_ext_relay_demo_2026_default".to_string(),
+            client_secret: generate_client_secret(),
             app_name: "외부 인증서버(IdP) 중계 발급 데모 앱".to_string(),
             app_type: "native".to_string(),
             enabled: true,
