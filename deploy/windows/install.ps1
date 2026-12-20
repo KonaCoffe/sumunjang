@@ -199,16 +199,31 @@ function Init-Admin {
         }
     }
     if (-not $Admin) { $script:Admin = 'admin' }
-    $prev = $OutputEncoding
-    $script:OutputEncoding = New-Object Text.UTF8Encoding $false
     try {
         for ($i = 0; ; $i++) {
-            $pw | & $Exe --config $Conf --init-admin $Admin
-            if ($LASTEXITCODE -eq 0) { break }
+            if ((Invoke-WithStdin $Exe @('--config', $Conf, '--init-admin', $Admin) $pw) -eq 0) { break }
             if ($auto -or $i -ge 2) { throw '관리자를 만들지 못했습니다' }
             $pw = Read-Plain '다른 비밀번호'
         }
-    } finally { $script:OutputEncoding = $prev; $pw = $null; $pw2 = $null }
+    } finally { $pw = $null; $pw2 = $null }
+}
+
+# 표준 입력 첫 줄로 글을 UTF-8(BOM 없음)로 넘기고 종료 코드를 돌려준다.
+# 파이프(`$pw | & $Exe`)는 Windows PowerShell 5.1에서 $OutputEncoding·줄바꿈 처리에 따라 바이트가 달라질 수 있어 쓰지 않는다.
+function Invoke-WithStdin([string]$File, [string[]]$Arguments, [string]$Text) {
+    $psi = New-Object Diagnostics.ProcessStartInfo $File
+    $psi.Arguments = ($Arguments | ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }) -join ' '
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    try {
+        $bytes = (New-Object Text.UTF8Encoding $false).GetBytes($Text + "`n")
+        $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
+        $p.StandardInput.BaseStream.Flush()
+        $p.StandardInput.Close()
+        $p.WaitForExit()
+        return $p.ExitCode
+    } finally { $p.Dispose(); $bytes = $null }
 }
 
 function Set-Firewall {
