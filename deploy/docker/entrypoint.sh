@@ -11,6 +11,8 @@
 #   SUMUNJANG_HTTPS_BIND    self-signed 공개 리스너(기본 0.0.0.0:443)
 #   SUMUNJANG_LISTEN        평문 리스너(기본: none이면 0.0.0.0:4000, 아니면 127.0.0.1:4000)
 #   SUMUNJANG_STUN          STUN(UDP) 리스너(기본 0.0.0.0:3478, none이면 끔)
+#   SUMUNJANG_MESH_POOL     기기에 줄 메시 IPv4 대역(CIDR) 또는 random(기본). random은 Tailscale 특수 대역을 피한
+#                           100.65~100.127 중 /16 하나를 처음 한 번 고르고 데이터 볼륨(mesh-pool)에 적어 다시 쓴다.
 # 첫 관리자(관리자가 아직 없을 때만, 있으면 무시):
 #   SUMUNJANG_ADMIN_USER           아이디(기본 admin)
 #   SUMUNJANG_ADMIN_PASSWORD       비밀번호
@@ -23,6 +25,35 @@ DATA="${SUMUNJANG_DATA_DIR:-/var/lib/sumunjang}"
 
 die() { echo "sumunjang-entrypoint: $*" >&2; exit 1; }
 
+# 100.65~100.127 중 /16 하나. 100.100(MagicDNS 100.100.100.0/24), 100.115(ChromeOS 100.115.92.0/23)는 뺀다.
+random_pool() {
+  while :; do
+    o=$(( 65 + $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 63 ))
+    [ "$o" != 100 ] && [ "$o" != 115 ] && break
+  done
+  echo "100.$o.0.0/16"
+}
+ip4() { echo "$(( ($1 >> 24) & 255 )).$(( ($1 >> 16) & 255 )).$(( ($1 >> 8) & 255 )).$(( $1 & 255 ))"; }
+# CIDR을 검사해 POOL과 POOL_HOST(첫 주소, 서버 자신의 메시 주소)를 정한다.
+parse_pool() {
+  c="$1"
+  echo "$c" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}/[0-9]{1,2}$' \
+    || die "SUMUNJANG_MESH_POOL 형식이 올바르지 않습니다: $c (예: 100.87.0.0/16 또는 random)"
+  n="${c#*/}"
+  old_ifs="$IFS"; IFS=.; set -- ${c%/*}; IFS="$old_ifs"
+  for v in "$@"; do [ "$v" -le 255 ] || die "SUMUNJANG_MESH_POOL 주소가 올바르지 않습니다: $c"; done
+  [ "$n" -ge 10 ] && [ "$n" -le 24 ] || die "SUMUNJANG_MESH_POOL 길이는 /10 ~ /24로 주세요: $c"
+  ip=$(( ($1 << 24) | ($2 << 16) | ($3 << 8) | $4 ))
+  mask=$(( (0xFFFFFFFF << (32 - n)) & 0xFFFFFFFF ))
+  net=$(( ip & mask )); end=$(( net | (~mask & 0xFFFFFFFF) ))
+  [ "$net" -eq "$ip" ] || die "SUMUNJANG_MESH_POOL은 네트워크 주소로 주세요: $c (예: $(ip4 $net)/$n)"
+  if { [ "$net" -le $(( 0x64646400 + 255 )) ] && [ "$end" -ge $(( 0x64646400 )) ]; } \
+    || { [ "$net" -le $(( 0x64735C00 + 511 )) ] && [ "$end" -ge $(( 0x64735C00 )) ]; }; then
+    echo "sumunjang-entrypoint: 경고: $c 는 Tailscale 특수 대역(100.100.100.0/24, 100.115.92.0/23)과 겹칩니다" >&2
+  fi
+  POOL="$(ip4 $net)/$n"; POOL_HOST="$(ip4 $(( net + 1 )))"
+}
+
 # 인자가 있으면(예: --version, sh) 그대로 실행한다.
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then exec "$@"; fi
 
@@ -32,6 +63,13 @@ if [ ! -f "$CONF" ]; then
   CERT="${SUMUNJANG_CERT:-acme}"
   [ -n "$DOMAIN" ] || die "SUMUNJANG_DOMAIN을 주세요(또는 설정 파일을 $CONF 에 마운트)"
   case "$DOMAIN" in *[!A-Za-z0-9.-]*) die "SUMUNJANG_DOMAIN 형식이 올바르지 않습니다: $DOMAIN";; esac
+  # 메시 대역: 값을 주면 그것을, random(기본)이면 처음 고른 값을 볼륨에 적어 두고 계속 쓴다(기기 주소가 바뀌지 않게).
+  MESH_POOL="${SUMUNJANG_MESH_POOL:-random}"
+  if [ "$MESH_POOL" = random ]; then
+    if [ -s "$DATA/mesh-pool" ]; then MESH_POOL="$(head -n 1 "$DATA/mesh-pool")"; else MESH_POOL="$(random_pool)"; fi
+  fi
+  parse_pool "$MESH_POOL"
+  echo "$POOL" >"$DATA/mesh-pool"
   case "$CERT" in
     none) LISTEN="${SUMUNJANG_LISTEN:-0.0.0.0:4000}"; EDGE="";;
     acme)
@@ -43,7 +81,7 @@ if [ ! -f "$CONF" ]; then
       EDGE=",
   \"edge\": {
     \"public_bind\": \"0.0.0.0:443\",
-    \"tailnet_bind\": \"100.100.0.1:443\",
+    \"tailnet_bind\": \"$POOL_HOST:443\",
     \"http_redirect_bind\": \"0.0.0.0:80\",
     \"cert\": { \"mode\": \"acme\", \"acme\": { \"domains\": [\"$DOMAIN\"], \"contact\": [\"mailto:$EMAIL\"], \"directory\": \"$DIR\", \"accept_tos\": true } },
     \"hsts\": { \"enabled\": false }
@@ -70,9 +108,9 @@ if [ ! -f "$CONF" ]; then
   "public_url": "https://$DOMAIN",
   "data_dir": "$DATA",$STUN_LINE
   "control": {
-    "ipv4_pool": "100.100.0.0/16",
+    "ipv4_pool": "$POOL",
     "ipv6_prefix": "fd7a:115c:a1e1::/48",
-    "reserved_ipv4": ["100.100.0.1"]
+    "reserved_ipv4": ["$POOL_HOST"]
   }$EDGE
 }
 EOF

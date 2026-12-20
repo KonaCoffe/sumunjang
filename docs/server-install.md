@@ -46,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File .\sumunjang-server\install.ps1 install 
 ### 설치가 하는 일 (세 OS 같음)
 
 1. 바이너리를 확인한다(`.sha256`, `--version`). `--url`/`-Url`로 받을 수도 있다(https만, `--sha256`/`-Sha256`으로 확인).
-2. 설정 파일이 **없을 때만** 만든다. 도메인·이메일을 인자로 안 주면 묻는다. 있으면 건드리지 않는다.
+2. 설정 파일이 **없을 때만** 만든다. 도메인·이메일·메시 대역을 인자로 안 주면 묻는다(메시 대역은 추천값을 보여 주고 Enter면 그대로 쓴다). 있으면 건드리지 않는다.
 3. `--check-config`로 설정을 검사한다. 실패하면 서비스를 등록하지 않고 멈춘다.
 4. 서비스를 등록한다(Linux systemd unit, macOS LaunchDaemon plist와 로그 순환 `newsyslog`, Windows 서비스·복구 동작·방화벽 규칙).
 5. **관리자가 아직 없으면 관리자 아이디(기본 `admin`)와 비밀번호를 묻는다**(두 번, 화면에 안 보임). `sumunjang-server --init-admin <아이디>`의 표준 입력으로만 넘겨 파일·명령줄·환경에 남지 않는다. 이 계정은 SUPER_ADMIN이고, 운영자가 고른 비밀번호라 첫 로그인 때 다시 바꾸라고 하지 않는다. 비밀번호 정책(10자 이상, 영문 대/소문자·숫자·특수문자 중 2가지 이상, 아이디와 다름)에 어긋나면 다시 묻는다.
@@ -66,9 +66,19 @@ powershell -ExecutionPolicy Bypass -File .\sumunjang-server\install.ps1 install 
 | `--https-bind IP:PORT` | `-HttpsBind` | `0.0.0.0:443` | self-signed 공개 리스너 |
 | `--listen IP:PORT` | `-Listen` | `127.0.0.1:4000` | 평문 리스너(edge를 쓰면 루프백만) |
 | `--stun IP:PORT\|none` | `-Stun` | `0.0.0.0:3478` | STUN(UDP) |
+| `--mesh-pool CIDR\|random` | `-MeshPool` | 묻는다(화면이 없으면 `random`). 환경 변수 `SUMUNJANG_MESH_POOL` | 기기에 줄 메시 IPv4 대역(/10~/24). 서버 자신은 첫 주소(예: `100.87.0.1`)를 쓴다. 아래 "메시 대역" |
 | `--acme-staging` | `-AcmeStaging` | — | Let's Encrypt 스테이징으로 먼저 확인([server-config.md](server-config.md)) |
 | `--admin ID` | `-Admin` | `SUMUNJANG_ADMIN_USER` 또는 묻는다(`admin`) | 첫 관리자 아이디 |
 | `--no-start` | `-NoStart` | — | 등록만 하고 시작하지 않는다 |
+
+### 메시 대역
+
+기기에 줄 IPv4 대역은 설치 때 정한다(IPv6은 묻지 않고 `fd7a:115c:a1e1::/48` + IPv4 주소로 자동으로 정한다).
+
+- **`random`(추천)**: `100.65.0.0/16` ~ `100.127.0.0/16` 중 하나를 임의로 고른다. Tailscale의 특수 대역(`100.100.100.0/24` MagicDNS, `100.115.92.0/23` ChromeOS)이 든 `100.100`·`100.115`와, Headscale·sumunjang 기본값이 첫 주소부터 쓰는 `100.64`는 뺀다. 서버를 여러 대 둘 때도 서로 다른 대역이 나올 가능성이 높다(61가지).
+- **직접 지정**: `--mesh-pool 100.87.0.0/16`처럼 네트워크 주소로 준다. 길이는 `/10`~`/24`(기기 수: /16이면 약 6만 5천, /24면 253). Tailscale 특수 대역과 겹치면 경고한다.
+- Tailscale은 기기 주소를 `100.64.0.0/10` 전체에서 무작위로 주므로 그 안의 어떤 대역도 Tailscale 기기 주소와 **완전히** 안 겹친다고 보장할 수는 없다. 다만 sumunjang은 대역 전체가 아니라 상대 기기 주소(/32)만 경로로 잡으므로, 같은 기기에 두 메시가 있어도 실제로 부딪히는 것은 **정확히 같은 주소**가 나왔을 때뿐이다. 완전히 피해야 하면 `100.64.0.0/10` 밖(예: 사내 LAN과 겹치지 않는 `10.x.0.0/16`)을 직접 준다.
+- 대역은 **첫 설치 때 정한다.** 기기에 주소를 나눠 준 뒤 바꾸면 모든 기기 주소가 바뀐다. 이미 설정이 있으면 `--mesh-pool`은 무시된다(설정의 `control.ipv4_pool`을 직접 고친다, [server-config.md](server-config.md)).
 
 Caddy 같은 앞단 프록시 뒤에 둘 때(예: 운영 게이트웨이)는 `--cert self-signed --https-bind 127.0.0.1:8443` 또는 `--cert none --listen 127.0.0.1:4000`으로 설치하고 프록시가 그 주소로 보내게 한다. 이때 tailnet 전용 리스너(`edge.tailnet_bind`)는 만들지 않으니 필요하면 설정에 더한다.
 
@@ -174,6 +184,7 @@ Compose는 `deploy/docker/compose.yaml`(값은 같은 폴더의 `.env`)을 쓴�
 | `SUMUNJANG_HTTPS_BIND` | `0.0.0.0:443` | self-signed 공개 리스너 |
 | `SUMUNJANG_LISTEN` | `none`이면 `0.0.0.0:4000`, 아니면 `127.0.0.1:4000` | 평문 리스너 |
 | `SUMUNJANG_STUN` | `0.0.0.0:3478` | STUN(UDP), `none`이면 끔 |
+| `SUMUNJANG_MESH_POOL` | `random` | 메시 IPv4 대역(1장 "메시 대역"). `random`이면 처음 고른 값을 볼륨의 `mesh-pool`에 적어 두고 다시 시작해도 같은 값을 쓴다. 값을 직접 주면 그 값이 이긴다 |
 | `SUMUNJANG_ADMIN_USER` | `admin` | 첫 관리자 아이디 |
 | `SUMUNJANG_ADMIN_PASSWORD` | — | 첫 관리자 비밀번호 |
 | `SUMUNJANG_ADMIN_PASSWORD_FILE` | — | 비밀번호 파일(Docker secrets). `SUMUNJANG_ADMIN_PASSWORD`보다 우선. 컨테이너 사용자(uid 10001)가 읽을 수 있어야 한다 |
@@ -194,4 +205,4 @@ Compose는 `deploy/docker/compose.yaml`(값은 같은 폴더의 `.env`)을 쓴�
 | 업데이트 | 새 이미지를 받고 컨테이너를 같은 볼륨으로 다시 만든다(`docker compose pull && docker compose up -d`). 옛 이미지는 `docker image prune`으로 지운다 |
 | 제거 | `docker rm -f sumunjang-server`. 데이터까지: `docker volume rm sumunjang-data` |
 
-컨테이너는 `--read-only`(`--tmpfs /tmp`)로 돌려도 된다. 메모리는 1GB 게이트웨이라면 `--memory 300m`(systemd unit과 같은 상한)을 권한다. tailnet 전용 리스너(`100.100.0.1:443`)는 컨테이너 네트워크에서는 뜨지 않으니(5초마다 다시 시도만 한다) 필요하면 `--network host`로 돌린다.
+컨테이너는 `--read-only`(`--tmpfs /tmp`)로 돌려도 된다. 메모리는 1GB 게이트웨이라면 `--memory 300m`(systemd unit과 같은 상한)을 권한다. tailnet 전용 리스너(메시 대역의 첫 주소, 예: `100.87.0.1:443`)는 컨테이너 네트워크에서는 뜨지 않으니(5초마다 다시 시도만 한다) 필요하면 `--network host`로 돌린다.
