@@ -21,7 +21,12 @@
 - `sumunjang-app` 번들(macOS): `cd apps/sumunjang-app && ../../web/node_modules/.bin/tauri build --debug`. 가짜 agent로 띄우기: `SUMUNJANG_FAKE_AGENT=1`
 - Windows 코드 컴파일 확인: `cargo check -p <crate> --target x86_64-pc-windows-gnu` (설치된 타깃)
 - clippy 경고를 새로 늘리지 않는다. 기준선은 `ci/clippy-baseline.json`, 세기: `cargo clippy --workspace --exclude mesh-tray-agent --all-targets --message-format=json | python3 ci/clippy_gate.py --key root --os macos`. 경고를 줄였으면 기준선 값도 낮춘다.
-- CI: `.github/workflows/`의 `rust`(Linux·macOS 시험과 clippy, Windows 클라이언트 crate 시험, Linux arm64 빌드), `term`, `web`, `server-linux`, `windows-setup`. 지금은 수동 실행만 한다(`gh workflow run <이름> --ref main`). 설명은 `docs/ci.md`. 툴체인은 워크플로의 `RUST_TOOLCHAIN`으로 고정한다.
+- CI: `.github/workflows/`의 `rust`(Linux·macOS 시험과 clippy, Windows 클라이언트 crate 시험, Linux arm64 빌드), `term`, `web`, `server-linux`, `windows-setup`. 지금은 수동 실행만 한다(시험은 `gh workflow run <이름> --ref develop`, 배포 묶음은 `--ref main`). 설명은 `docs/ci.md`. 툴체인은 워크플로의 `RUST_TOOLCHAIN`으로 고정한다.
+
+## 브랜치
+- `develop`(기본, 개발) → `release`(릴리스 준비) → `main`(배포). 기능은 `develop`에서 `feature/<이름>`을 만들어 `develop`으로 PR한다.
+- 릴리스는 `develop` → `release` PR, `release`에서 버전(`workspace.package.version`)·노트를 마친 뒤 `release` → `main` PR 병합, `main` 커밋에 `vX.Y.Z` 태그. 끝나면 `main`을 `develop`·`release`로 back-merge한다.
+- `main`·`release`에 직접 커밋·push하지 않는다(PR로만). `release`에서 고친 것은 `develop`으로도 PR한다. 흐름은 `CONTRIBUTING.md`.
 
 ## 계약(`mesh-proto`) 변경 규칙
 - 필드를 지우거나 뜻을 바꾸지 않는다. 새 필드는 `#[serde(default)]`로 더한다.

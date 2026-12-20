@@ -31,12 +31,12 @@
 - 릴리스 프로필(`lto`, `opt-level = "z"`) 빌드는 설치 파일을 만들 때 한다([installer.md](installer.md)).
 
 ## 2. 분(minute) 아끼기
-- **트리거**: 개발 초기라 **수동 실행(`workflow_dispatch`)만** 둔다. push·PR로는 돌지 않는다. GitHub Actions 탭이나 `gh workflow run rust --ref main`(`web`, `term`도 같다)으로 돌린다. 다시 자동으로 돌리려면 아래 경로 필터로 `push`/`pull_request`를 되살린다.
+- **트리거**: 개발 초기라 **수동 실행(`workflow_dispatch`)만** 둔다. push·PR로는 돌지 않는다. GitHub Actions 탭이나 `gh workflow run rust --ref develop`(`web`, `term`도 같다)으로 돌린다. 배포 묶음(`server-*`, `windows-setup`)은 `--ref main`으로 만든다. 브랜치 흐름은 [CONTRIBUTING.md](../CONTRIBUTING.md#브랜치)를 본다. 다시 자동으로 돌리려면 아래 경로 필터로 `push`/`pull_request`를 되살린다.
 - **경로 필터**(자동 실행을 되살릴 때 쓸 값): `rust`는 `Cargo.toml`, `Cargo.lock`, `apps/**`, `crates/**`, `ci/**`. `term`은 `crates/term/**`, `ci/**`. `web`은 `web/**`. 문서(`docs/**`), `installer/**`, `deploy/**`만 바꾸면 아무것도 돌지 않는다. `sumunjang-app`이 원격접속 core를 path로 쓰므로 `crates/term/**` 변경은 `rust`도 돌린다.
 - **동시 실행 취소**: 같은 PR(또는 같은 브랜치)에 새로 밀면 앞 실행을 취소한다(`concurrency`, `cancel-in-progress`).
-- **캐시**: Rust는 `Swatinem/rust-cache`(`~/.cargo`와 `target`), npm은 `actions/setup-node`의 `cache: npm`. Rust 캐시는 `main`에서만 저장하고 PR은 읽기만 한다(저장소당 캐시 10GB 한도).
+- **캐시**: Rust는 `Swatinem/rust-cache`(`~/.cargo`와 `target`), npm은 `actions/setup-node`의 `cache: npm`. Rust 캐시는 기본 브랜치 `develop`에서만 저장하고 다른 브랜치와 PR은 읽기만 한다(저장소당 캐시 10GB 한도).
 - **빌드 설정**: `CARGO_INCREMENTAL=0`, 디버그 정보 끔(`CARGO_PROFILE_{DEV,TEST}_DEBUG=0`).
-- **분 배수**: private 저장소의 포함 분은 Linux 1배, Windows 2배, macOS 10배로 깎인다. 한 번 전부 돌면(캐시 있음) 대략 Linux 15분 + Windows 10분×2 + macOS 7분×10 ≈ 100분이 넘는다. 분이 모자라면 macOS 잡을 `main` push에서만 돌리는 것(`if: github.event_name != 'pull_request'`)이 가장 효과가 크다.
+- **분 배수**: private 저장소의 포함 분은 Linux 1배, Windows 2배, macOS 10배로 깎인다. 한 번 전부 돌면(캐시 있음) 대략 Linux 15분 + Windows 10분×2 + macOS 7분×10 ≈ 100분이 넘는다. 분이 모자라면 macOS 잡을 `release`로 가는 PR과 수동 실행에서만 돌리는 것(`if: github.base_ref == 'release' || github.event_name == 'workflow_dispatch'`)이 가장 효과가 크다.
 
 ## 3. clippy 경고 기준선
 - 경고를 0으로 만들기 전까지는 "늘지 않게"만 막는다. `ci/clippy_gate.py`가 `cargo clippy --message-format=json` 출력을 읽어 경고를 세고 `ci/clippy-baseline.json`의 값과 비교한다.
