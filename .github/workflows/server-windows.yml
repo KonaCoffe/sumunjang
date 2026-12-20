@@ -48,22 +48,27 @@ jobs:
           Get-Content dist\sumunjang-server.exe.sha256
           dist\sumunjang-server.exe --version
       # 이 러너에 Windows 서비스로 실제 설치해 뜨는지, 관리자 로그인·업데이트·제거가 되는지 본다.
-      # 운영자가 쓰는 Windows PowerShell 5.1(shell: powershell)로 돌린다.
+      # install.ps1은 운영자가 쓰는 Windows PowerShell 5.1(powershell.exe -File)로 돌린다.
+      # 시험 본문은 pwsh로 돈다: 5.1은 BOM 없는 임시 스크립트(이 run 블록)의 한글을 UTF-8로 읽지 못한다.
       - name: 설치 시험
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          function Invoke-Installer {
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File @args
+            if ($LASTEXITCODE -ne 0) { throw "install.ps1 $($args[1]) 실패($LASTEXITCODE)" }
+          }
           $env:SUMUNJANG_ADMIN_PASSWORD = 'Ci-' + [guid]::NewGuid().ToString('N').Substring(0, 16)
-          .\dist\install.ps1 install -Domain ci.example.com -Cert none -Listen 127.0.0.1:4719 -Stun none -MeshPool random -Admin ops
+          Invoke-Installer .\dist\install.ps1 install -Domain ci.example.com -Cert none -Listen 127.0.0.1:4719 -Stun none -MeshPool random -Admin ops
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '서비스가 돌지 않습니다' }
           Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4719/ | Out-Null
           $body = @{ username = 'ops'; password = $env:SUMUNJANG_ADMIN_PASSWORD } | ConvertTo-Json
           Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body $body http://127.0.0.1:4719/api/admin/login | Out-Null
-          .\dist\install.ps1 update
+          Invoke-Installer .\dist\install.ps1 update
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '업데이트 뒤 서비스가 돌지 않습니다' }
           Restart-Service SumunjangServer
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '다시 시작 뒤 서비스가 돌지 않습니다' }
-          & "$env:ProgramFiles\SumunjangServer\install.ps1" uninstall -Purge
+          Invoke-Installer "$env:ProgramFiles\SumunjangServer\install.ps1" uninstall -Purge
           if (Get-Service SumunjangServer -ErrorAction SilentlyContinue) { throw '서비스가 남았습니다' }
           if (Test-Path "$env:ProgramData\SumunjangServer") { throw '데이터가 남았습니다' }
       - name: 실패 때 서비스 로그
