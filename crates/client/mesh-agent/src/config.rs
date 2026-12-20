@@ -103,7 +103,7 @@ pub struct ConfigChange {
 }
 
 /// 서버 주소를 검사하고 정규화한다. 스킴이 없으면 https를 붙인다. 사용자 정보·쿼리·조각·공백·따옴표는 거절한다.
-/// https만 받는다(개발용 `http://localhost`·`127.0.0.1`·`[::1]` 예외, [`crate::control::check_server_url`]과 같은 규칙).
+/// http·https를 받는다([`crate::control::check_server_url`]과 같은 규칙).
 pub fn normalize_server_url(input: &str) -> anyhow::Result<String> {
     let s = input.trim();
     anyhow::ensure!(!s.is_empty(), "서버 주소가 비어 있습니다");
@@ -221,7 +221,7 @@ mod tests {
         let c = configure(&p, &ConfigChange { server_url: Some("https://other.example".into()), ..Default::default() }).unwrap();
         assert_eq!(c.server_url, "https://other.example");
 
-        for bad in ["http://mesh.example.com", "https://u:p@mesh.example.com", "https://mesh.example.com/?x=1", "https://a b", "https://a\"b", ""] {
+        for bad in ["ftp://mesh.example.com", "https://u:p@mesh.example.com", "https://mesh.example.com/?x=1", "https://a b", "https://a\"b", ""] {
             assert!(configure(&p, &ConfigChange { server_url: Some(bad.into()), ..Default::default() }).is_err(), "{bad}");
         }
         for bad in ["Beta", "../x", ""] {

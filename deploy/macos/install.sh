@@ -11,6 +11,9 @@
 #   --binary FILE        설치할 바이너리(기본: 이 스크립트 옆 sumunjang-server, CI 산출물 묶음 그대로)
 #   --url URL            바이너리를 내려받는다(--sha256 HEX로 확인, 없으면 옆의 .sha256 파일을 쓴다)
 #   --domain NAME        게이트웨이 도메인(설정이 없을 때만 쓴다. 없으면 묻는다)
+#   --public-url URL     사용자·클라이언트가 접속할 주소(기본 https://<도메인>). IP·http로 둘 때 준다.
+#                        예: --cert none --listen 0.0.0.0:4000 --public-url http://192.168.0.10:4000
+#                        http는 토큰·기기 키가 평문으로 오가므로 신뢰하는 사내망에서만 쓴다
 #   --email ADDR         ACME 연락 이메일(--cert acme일 때)
 #   --cert MODE          acme(기본, 443·80 직접) | self-signed(--https-bind) | none(평문 --listen만, 앞단 프록시 뒤)
 #   --https-bind IP:PORT self-signed 공개 리스너(기본 0.0.0.0:443)
@@ -45,7 +48,7 @@ ask() { local p="$1" v; printf '%s' "$p" >/dev/tty; IFS= read -r v </dev/tty; pr
 ask_secret() { local p="$1" v; printf '%s' "$p" >/dev/tty; IFS= read -rs v </dev/tty; printf '\n' >/dev/tty; printf '%s' "$v"; }
 loaded() { launchctl print "system/$LABEL" >/dev/null 2>&1; }
 
-BINARY="" URL="" SHA="" DOMAIN="" EMAIL="" CERT=acme HTTPS_BIND=0.0.0.0:443 LISTEN=127.0.0.1:4000 STUN=0.0.0.0:3478
+BINARY="" URL="" SHA="" DOMAIN="" PUBLIC_URL="" EMAIL="" CERT=acme HTTPS_BIND=0.0.0.0:443 LISTEN=127.0.0.1:4000 STUN=0.0.0.0:3478
 MESH_POOL="${SUMUNJANG_MESH_POOL:-}" POOL="" POOL_HOST=""
 STAGING=0 ADMIN="${SUMUNJANG_ADMIN_USER:-}" START=1 PURGE=0
 parse_args() {
@@ -55,6 +58,7 @@ parse_args() {
       --url) URL="${2:?}"; shift 2;;
       --sha256) SHA="${2:?}"; shift 2;;
       --domain) DOMAIN="${2:?}"; shift 2;;
+      --public-url) PUBLIC_URL="${2:?}"; shift 2;;
       --email) EMAIL="${2:?}"; shift 2;;
       --cert) CERT="${2:?}"; shift 2;;
       --https-bind) HTTPS_BIND="${2:?}"; shift 2;;
@@ -146,6 +150,11 @@ choose_pool() {
 }
 
 write_config() {
+  if [ -n "$PUBLIC_URL" ]; then
+    PUBLIC_URL="${PUBLIC_URL%/}"
+    [[ "$PUBLIC_URL" =~ ^https?://([A-Za-z0-9.-]+)(:[0-9]+)?$ ]] || die "--public-url은 http(s)://호스트[:포트] 형식이어야 합니다: $PUBLIC_URL"
+    [ -n "$DOMAIN" ] || DOMAIN="${BASH_REMATCH[1]}"
+  fi
   if [ -z "$DOMAIN" ]; then
     have_tty || die "--domain이 필요합니다"
     DOMAIN="$(ask '게이트웨이 도메인(예: mesh.example.com): ')"
@@ -188,7 +197,7 @@ write_config() {
   cat >"$tmp" <<EOF
 {
   "listen": "$LISTEN",
-  "public_url": "https://$DOMAIN",
+  "public_url": "${PUBLIC_URL:-https://$DOMAIN}",
   "data_dir": "$DATA",$stun
   "control": {
     "ipv4_pool": "$POOL",
@@ -319,11 +328,11 @@ install_all() {
     return 0
   fi
   start_service
-  [ "$fresh" = 1 ] && echo "설치 끝. 콘솔: https://$(public_host)/  (제거: sudo $ROOT/install.sh uninstall)"
+  [ "$fresh" = 1 ] && echo "설치 끝. 콘솔: $(public_url)/  (제거: sudo $ROOT/install.sh uninstall)"
   return 0
 }
 
-public_host() { sed -n 's/.*"public_url": *"https\{0,1\}:\/\/\([^"/]*\).*/\1/p' "$CONF" | head -1; }
+public_url() { sed -n 's/.*"public_url": *"\([^"]*\)".*/\1/p' "$CONF" | head -1; }
 
 update_all() {
   need_root

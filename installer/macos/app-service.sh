@@ -70,7 +70,7 @@ case "${1:-}" in
     configure)
         URL="${2:-}"
         CHANNEL="${3:-stable}"
-        [[ "$URL" =~ ^https://[A-Za-z0-9.:-]+(/[A-Za-z0-9._~/-]*)?$ ]] || die "서버 주소는 https:// 주소여야 합니다"
+        [[ "$URL" =~ ^https?://[A-Za-z0-9.:-]+(/[A-Za-z0-9._~/-]*)?$ ]] || die "서버 주소는 http:// 또는 https:// 주소여야 합니다"
         [[ "$CHANNEL" =~ ^[a-z0-9-]{1,32}$ ]] || die "업데이트 채널 이름이 올바르지 않습니다"
         # 설치된 실행 파일을 먼저 쓰고, 아직 설치하지 않았으면 이 스크립트 옆(앱 번들)의 것을 쓴다.
         AGENT=/Library/Sumunjang/mesh-agent
