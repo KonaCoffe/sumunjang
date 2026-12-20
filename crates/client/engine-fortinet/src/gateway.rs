@@ -65,6 +65,21 @@ impl HttpResponse {
         self.headers.iter().filter(move |(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 
+    /// 세션이 없어져 게이트웨이가 로그인 화면으로 돌려보낸 응답인가(`302 → /remote/login`).
+    pub fn is_login_redirect(&self) -> bool {
+        matches!(self.status, 301 | 302 | 303 | 307 | 308)
+            && self.header_values("location").next().is_some_and(|l| l.split(['?', '#']).next().unwrap_or("").contains("/remote/login"))
+    }
+
+    /// 리다이렉트 응답이 가리키는 곳을 오류 문구에 덧붙일 꼬리말로(`" → /remote/login"`). 없으면 빈 문자열.
+    /// 쿼리 문자열과 조각은 토큰이 섞일 수 있어 버리고, 길이도 자른다.
+    pub fn location_note(&self) -> String {
+        let Some(loc) = self.header_values("location").next() else { return String::new() };
+        let loc = loc.split(['?', '#']).next().unwrap_or("");
+        let loc: String = loc.chars().take(200).collect();
+        if loc.is_empty() { String::new() } else { format!(" → Location: {loc}") }
+    }
+
     /// `Set-Cookie`에서 이름이 같은 쿠키 값(빈 값은 지우기이므로 없는 것으로 본다).
     pub fn cookie(&self, name: &str) -> Option<String> {
         self.header_values("set-cookie").find_map(|v| {
@@ -208,14 +223,18 @@ impl Gateway {
     pub async fn fetch_config(&self, cookie: &str) -> Result<TunnelConfig, FortiError> {
         // 첫 요청이 세션을 등록한다. 게이트웨이는 XML 전에 이것을 기대한다.
         let r = self.request("GET", "/remote/fortisslvpn", None, Some(cookie)).await?;
-        if matches!(r.status, 401 | 403) {
+        if matches!(r.status, 401 | 403) || r.is_login_redirect() {
             return Err(FortiError::SessionExpired);
+        }
+        if r.status != 200 {
+            tracing::warn!(status = r.status, "fortisslvpn(세션 등록)이 200이 아닌 응답을 줬습니다{}", r.location_note());
         }
         let r = self.request("GET", "/remote/fortisslvpn_xml?dual_stack=1", None, Some(cookie)).await?;
         match r.status {
             200 => {}
             401 | 403 => return Err(FortiError::SessionExpired),
-            s => return Err(FortiError::Http(format!("fortisslvpn_xml: HTTP {s}"))),
+            _ if r.is_login_redirect() => return Err(FortiError::SessionExpired),
+            s => return Err(FortiError::Http(format!("fortisslvpn_xml: HTTP {s}{}", r.location_note()))),
         }
         let tc = parse_tunnel_config(&String::from_utf8_lossy(&r.body))?;
         if !tc.ppp {
@@ -426,6 +445,24 @@ fn push_domains(out: &mut Vec<String>, s: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_redirect_means_session_expired() {
+        let r = parse_response(b"HTTP/1.1 302 Found\r\nLocation: /remote/login?lang=en\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert!(r.is_login_redirect());
+        let r = parse_response(b"HTTP/1.1 302 Found\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert!(!r.is_login_redirect());
+        let r = parse_response(b"HTTP/1.1 200 OK\r\nLocation: /remote/login\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert!(!r.is_login_redirect());
+    }
+
+    #[test]
+    fn location_note_drops_query_and_handles_missing() {
+        let r = parse_response(b"HTTP/1.1 302 Found\r\nLocation: /remote/login?lang=en&token=abc#x\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert_eq!(r.location_note(), " → Location: /remote/login");
+        let r = parse_response(b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert_eq!(r.location_note(), "");
+    }
 
     #[test]
     fn tunnel_config_xml() {
