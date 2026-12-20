@@ -53,7 +53,9 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 | 구성 요소 | 설치 위치 | 스크립트 |
 |---|---|---|
 | `dev.sumunjang.agent` | `/Library/Sumunjang/mesh-agent`, `/Library/Sumunjang/uninstall.sh`, `/Library/LaunchDaemons/dev.sumunjang.agent.plist`, (사내 배포판) `/Library/Sumunjang/agent.default.json` | preinstall, postinstall |
-| `dev.sumunjang.app` | `/Applications/sumunjang-app.app` | 없음 |
+| `dev.sumunjang.app` | `/Applications/Sumunjang.app` | 없음 |
+
+앱 번들 이름은 `Sumunjang.app`이다(`tauri.conf.json`의 `productName`, Dock·메뉴 막대에도 이 이름이 보인다). 실행 파일과 프로세스 이름은 `sumunjang-app` 그대로다. 0.2.x까지는 `sumunjang-app.app`이었으므로 agent postinstall이 번들 ID가 `dev.sumunjang.app`인 예전 번들을 지운다.
 
 - **preinstall**: 이미 있는 데몬을 `launchctl bootout`으로 내리고, 프로세스가 끝날 때까지 최대 15초 기다린다. 데몬은 SIGTERM에 경로·DNS·pf를 정리한다.
 - **postinstall**: plist `root:wheel 0644`, `/Library/Sumunjang` `root:wheel`, `/Library/Logs/Sumunjang`와 `/Library/Application Support/Sumunjang`를 만들고, `launchctl enable` → `bootstrap`(이미 올라가 있으면 `kickstart -k`).

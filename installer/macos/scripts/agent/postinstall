@@ -20,6 +20,14 @@ if [ -f /Library/Sumunjang/agent.default.json ] && [ ! -f "$CONF_DIR/agent.json"
     install -m 0644 -o root -g wheel /Library/Sumunjang/agent.default.json "$CONF_DIR/agent.json"
 fi
 
+# 0.2.x까지의 앱 번들 이름(sumunjang-app.app). 이제 Sumunjang.app으로 깔리므로 예전 번들을 지운다.
+# 같은 번들 ID일 때만 지운다(사용자가 같은 이름으로 둔 다른 앱을 건드리지 않게).
+OLD_APP=/Applications/sumunjang-app.app
+if [ -d "$OLD_APP" ] && [ "$(defaults read "$OLD_APP/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "dev.sumunjang.app" ]; then
+    pkill -f "^$OLD_APP/" 2>/dev/null || true   # 예전 번들에서 뜬 앱만 끈다
+    rm -rf "$OLD_APP"
+fi
+
 launchctl enable "system/$LABEL" 2>/dev/null || true
 if ! launchctl bootstrap system "$PLIST" 2>/dev/null; then
     # 이미 올라가 있으면(preinstall이 못 내린 경우) 새 실행 파일로 다시 시작한다.
