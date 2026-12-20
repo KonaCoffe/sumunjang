@@ -624,6 +624,8 @@ async fn run(inner: Arc<Inner>, est: Established, mut rx: mpsc::Receiver<Vec<u8>
                         st.peer = t.neg.peer_ip();
                         st.reconnects += 1;
                         st.phase = FortiPhase::Connected;
+                        // 다시 연결됐으니 재연결 중에 쌓인 옛 오류는 지운다.
+                        st.last_error = None;
                         st.since = Some(Instant::now());
                         changed
                     };
