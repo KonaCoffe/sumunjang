@@ -17,7 +17,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 /// 금고 서비스 이름과 키.
-pub const VAULT_SERVICE: &str = "dev.sumunjang.app";
+pub const VAULT_SERVICE: &str = "com.konnacoffe.sumunjang";
 pub const VAULT_KEY: &str = "sso_session";
 /// 브라우저 로그인을 기다리는 최대 시간.
 pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);

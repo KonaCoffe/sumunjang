@@ -4,9 +4,9 @@
 #   installer/macos/build-pkg.sh
 #
 # 결과: target/installer/macos/sumunjang-<버전>-macos-<arch>[-unsigned].pkg
-#   - 구성 요소 dev.sumunjang.agent: /Library/Sumunjang/mesh-agent, /Library/Sumunjang/sumunjang-tailscale, /Library/Sumunjang/uninstall.sh,
-#     /Library/LaunchDaemons/dev.sumunjang.agent.plist (preinstall/postinstall이 데몬을 내리고 올린다)
-#   - 구성 요소 dev.sumunjang.app:   /Applications/Sumunjang.app (번들 안 Contents/Resources/agent에도 agent가 들어간다:
+#   - 구성 요소 com.konnacoffe.sumunjang.agent: /Library/Sumunjang/mesh-agent, /Library/Sumunjang/sumunjang-tailscale, /Library/Sumunjang/uninstall.sh,
+#     /Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist (preinstall/postinstall이 데몬을 내리고 올린다)
+#   - 구성 요소 com.konnacoffe.sumunjang:   /Applications/Sumunjang.app (번들 안 Contents/Resources/agent에도 agent가 들어간다:
 #     앱이 서비스에 닿지 못하면 관리자 승인 창을 띄워 그것으로 설치·시작한다, embed-agent.sh)
 #
 # 빌드 선택(모두 생략 가능)
@@ -124,8 +124,8 @@ install -d -m 0755 "$AGENT_ROOT/Library/Sumunjang" "$AGENT_ROOT/Library/LaunchDa
 install -m 0755 "$AGENT_BIN" "$AGENT_ROOT/Library/Sumunjang/mesh-agent"
 install -m 0755 "$TS_BIN" "$AGENT_ROOT/Library/Sumunjang/sumunjang-tailscale"
 install -m 0755 "$HERE/uninstall.sh" "$AGENT_ROOT/Library/Sumunjang/uninstall.sh"
-install -m 0644 "$HERE/dev.sumunjang.agent.plist" "$AGENT_ROOT/Library/LaunchDaemons/dev.sumunjang.agent.plist"
-plutil -lint "$AGENT_ROOT/Library/LaunchDaemons/dev.sumunjang.agent.plist" >/dev/null
+install -m 0644 "$HERE/com.konnacoffe.sumunjang.agent.plist" "$AGENT_ROOT/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist"
+plutil -lint "$AGENT_ROOT/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist" >/dev/null
 if [ -n "${SUMUNJANG_SERVER_URL:-}" ]; then
     [[ "$SUMUNJANG_SERVER_URL" =~ ^https://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "SUMUNJANG_SERVER_URL은 https:// 주소여야 합니다"
     printf '{"server_url":"%s"}\n' "$SUMUNJANG_SERVER_URL" > "$AGENT_ROOT/Library/Sumunjang/agent.default.json"
@@ -142,10 +142,10 @@ SIGNED=0
 if [ -n "${SUMUNJANG_MAC_APP_IDENTITY:-}" ]; then
     log "codesign: $SUMUNJANG_MAC_APP_IDENTITY"
     CS=(codesign --force --timestamp --options runtime --sign "$SUMUNJANG_MAC_APP_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"})
-    "${CS[@]}" --identifier dev.sumunjang.agent "$AGENT_ROOT/Library/Sumunjang/mesh-agent"
-    "${CS[@]}" --identifier dev.sumunjang.agent "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/mesh-agent"
-    "${CS[@]}" --identifier dev.sumunjang.mesh.tailscale "$AGENT_ROOT/Library/Sumunjang/sumunjang-tailscale"
-    "${CS[@]}" --identifier dev.sumunjang.mesh.tailscale "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/sumunjang-tailscale"
+    "${CS[@]}" --identifier com.konnacoffe.sumunjang.agent "$AGENT_ROOT/Library/Sumunjang/mesh-agent"
+    "${CS[@]}" --identifier com.konnacoffe.sumunjang.agent "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/mesh-agent"
+    "${CS[@]}" --identifier com.konnacoffe.sumunjang.mesh.tailscale "$AGENT_ROOT/Library/Sumunjang/sumunjang-tailscale"
+    "${CS[@]}" --identifier com.konnacoffe.sumunjang.mesh.tailscale "$APP_ROOT/Sumunjang.app/Contents/Resources/agent/sumunjang-tailscale"
     APP_CS=("${CS[@]}")
     [ -n "${SUMUNJANG_MAC_ENTITLEMENTS:-}" ] && APP_CS+=(--entitlements "$SUMUNJANG_MAC_ENTITLEMENTS")
     # 번들 안쪽(Frameworks 등)이 있으면 먼저 서명한다. --deep은 쓰지 않는다(Apple 권고).
@@ -164,7 +164,7 @@ fi
 # 5. 구성 요소 패키지 ----------------------------------------------------------
 log "pkgbuild"
 pkgbuild --root "$AGENT_ROOT" --install-location / --scripts "$HERE/scripts/agent" \
-    --identifier dev.sumunjang.agent --version "$VERSION" --ownership recommended \
+    --identifier com.konnacoffe.sumunjang.agent --version "$VERSION" --ownership recommended \
     "$WORK/mesh-agent.pkg"
 
 # 앱은 다른 곳으로 옮겨진 같은 번들 ID를 찾아가 덮어쓰지 않게(relocation) 한다. 항상 /Applications에 깐다.
@@ -172,7 +172,8 @@ pkgbuild --analyze --root "$APP_ROOT" "$WORK/app-component.plist"
 plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/app-component.plist"
 plutil -replace 0.BundleIsVersionChecked -bool NO "$WORK/app-component.plist"
 pkgbuild --root "$APP_ROOT" --install-location /Applications --component-plist "$WORK/app-component.plist" \
-    --identifier dev.sumunjang.app --version "$VERSION" --ownership recommended \
+    --scripts "$HERE/scripts/app" \
+    --identifier com.konnacoffe.sumunjang --version "$VERSION" --ownership recommended \
     "$WORK/sumunjang-app.pkg"
 
 # 6. 제품 패키지 ---------------------------------------------------------------

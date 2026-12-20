@@ -1,0 +1,33 @@
+#!/bin/bash
+# 앱 구성 요소 설치 뒤.
+# installer는 같은 이름의 번들(Sumunjang.app)이 번들 ID가 달라 다른 앱으로 보이면 새 앱을
+# /Applications/Sumunjang.localized/Sumunjang.app에 따로 깐다. 0.1.0 첫 빌드의 예전 식별자
+# (dev.sumunjang.app) 번들이 그렇다. 자리를 고르는 일은 스크립트보다 먼저 일어나므로 설치 뒤에 바로잡는다.
+# 인자: $1 패키지 경로, $2 설치 위치, $3 대상 볼륨.
+
+[ "${3:-/}" = "/" ] || exit 0
+
+APP=/Applications/Sumunjang.app
+STRAY=/Applications/Sumunjang.localized
+[ -d "$STRAY/Sumunjang.app" ] || exit 0
+
+bundle_id() { defaults read "$1/Contents/Info" CFBundleIdentifier 2>/dev/null; }
+[ "$(bundle_id "$STRAY/Sumunjang.app")" = "com.konnacoffe.sumunjang" ] || exit 0
+
+case "$(bundle_id "$APP")" in
+    com.konnacoffe.sumunjang)
+        # 새 앱은 제자리에 깔렸고, 따로 깔렸던 사본만 남았다.
+        pkill -f "^$STRAY/" 2>/dev/null || true
+        ;;
+    dev.sumunjang.app|"")
+        # 예전 식별자 번들(또는 빈 자리)을 새 앱으로 바꾼다.
+        pkill -f "^$APP/" 2>/dev/null || true
+        rm -rf "$APP"
+        mv "$STRAY/Sumunjang.app" "$APP"
+        ;;
+    *)
+        exit 0  # 다른 앱이면 건드리지 않는다.
+        ;;
+esac
+rm -rf "$STRAY"
+exit 0

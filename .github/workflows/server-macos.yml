@@ -57,13 +57,13 @@ jobs:
           export SUMUNJANG_ADMIN_PASSWORD="Ci-$(openssl rand -hex 8)"
           sudo --preserve-env=SUMUNJANG_ADMIN_PASSWORD bash dist/install.sh install \
             --domain ci.example.com --cert none --listen 127.0.0.1:4719 --stun none --mesh-pool random --admin ops
-          sudo launchctl print system/dev.sumunjang.server | grep 'state = running'
+          sudo launchctl print system/com.konnacoffe.sumunjang.server | grep 'state = running'
           curl -fsS -o /dev/null http://127.0.0.1:4719/
           printf '{"username":"ops","password":"%s"}' "$SUMUNJANG_ADMIN_PASSWORD" \
             | curl -fsS -o /dev/null -H 'content-type: application/json' --data-binary @- http://127.0.0.1:4719/api/admin/login
           sudo bash dist/install.sh update
           sudo bash /Library/SumunjangServer/install.sh uninstall --purge
-          ! sudo launchctl print system/dev.sumunjang.server >/dev/null 2>&1
+          ! sudo launchctl print system/com.konnacoffe.sumunjang.server >/dev/null 2>&1
           test ! -e /Library/SumunjangServer
       - name: 실패 때 서비스 로그
         if: failure()

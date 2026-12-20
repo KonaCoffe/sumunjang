@@ -7,15 +7,16 @@
 | `installer/macos/build-pkg.sh` | macOS `.pkg` 빌드. 서명·공증 환경 변수가 없으면 건너뛴다 |
 | `installer/macos/distribution.xml` | `productbuild` 배포 정의(구성 요소 두 개, macOS 11 이상) |
 | `installer/macos/scripts/agent/{preinstall,postinstall}` | 데몬 내리기 / 권한 맞추고 `launchctl bootstrap` |
+| `installer/macos/scripts/app/postinstall` | 예전 식별자 번들 때문에 `Sumunjang.localized/` 아래 깔린 새 앱을 `/Applications/Sumunjang.app`으로 옮긴다 |
 | `installer/macos/uninstall.sh` | 제거(`/Library/Sumunjang/uninstall.sh`로 설치됨) |
-| `installer/macos/dev.sumunjang.agent.plist` | launchd 데몬 정의 |
+| `installer/macos/com.konnacoffe.sumunjang.agent.plist` | launchd 데몬 정의 |
 | `installer/windows/sumunjang.iss` | Inno Setup 6 스크립트 |
 | `installer/windows/build-setup.ps1` | Windows 설치 파일 빌드. 서명 환경 변수가 없으면 건너뛴다 |
 | `crates/client/mesh-update` | 업데이트 정보 확인(클라이언트)과 서명 도구 `mesh-update-sign` |
 | `crates/shared/mesh-proto/src/update.rs` | 업데이트 정보 형식(계약) |
 | `apps/sumunjang-server/src/updates.rs` | `GET /api/v1/updates/{os}/{channel}` |
 
-이름(`sumunjang-app`, `mesh-agent`, 번들 ID `dev.sumunjang.app`, 패키지 ID `dev.sumunjang.mesh.*`, 서비스 `Sumunjang`)을 바꿀 때는 위 파일과 `tauri.conf.json`, `mesh-agent/src/service.rs`, `docs/client-agent.md`를 함께 고친다.
+이름(`sumunjang-app`, `mesh-agent`, 번들 ID `com.konnacoffe.sumunjang`, 패키지 ID `com.konnacoffe.sumunjang.mesh.*`, 서비스 `Sumunjang`)을 바꿀 때는 위 파일과 `tauri.conf.json`, `mesh-agent/src/service.rs`, `docs/client-agent.md`를 함께 고친다.
 
 ---
 
@@ -55,10 +56,12 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 
 | 구성 요소 | 설치 위치 | 스크립트 |
 |---|---|---|
-| `dev.sumunjang.agent` | `/Library/Sumunjang/mesh-agent`, `/Library/Sumunjang/uninstall.sh`, `/Library/LaunchDaemons/dev.sumunjang.agent.plist`, (사내 배포판) `/Library/Sumunjang/agent.default.json` | preinstall, postinstall |
-| `dev.sumunjang.app` | `/Applications/Sumunjang.app` | 없음 |
+| `com.konnacoffe.sumunjang.agent` | `/Library/Sumunjang/mesh-agent`, `/Library/Sumunjang/uninstall.sh`, `/Library/LaunchDaemons/com.konnacoffe.sumunjang.agent.plist`, (사내 배포판) `/Library/Sumunjang/agent.default.json` | preinstall, postinstall |
+| `com.konnacoffe.sumunjang` | `/Applications/Sumunjang.app` | 없음 |
 
 앱 번들 이름은 `Sumunjang.app`이다(`tauri.conf.json`의 `productName`, Dock·메뉴 막대에도 이 이름이 보인다). 실행 파일과 프로세스 이름은 `sumunjang-app` 그대로다. 0.2.x까지는 `sumunjang-app.app`이었으므로 agent postinstall이 번들 ID가 `dev.sumunjang.app`인 예전 번들을 지운다.
+
+식별자는 `com.konnacoffe.sumunjang`(앱 번들 ID·금고 서비스·앱 데이터 폴더)과 `com.konnacoffe.sumunjang.*`(서비스·패키지)이다. 0.1.0 첫 빌드까지는 `dev.sumunjang.*`이었다. agent preinstall이 예전 데몬(`dev.sumunjang.agent`)을 내리고 지우며, 앱은 예전 로그인 때 실행 항목(`~/Library/LaunchAgents/dev.sumunjang.app.plist`)을 지운다. 키체인 항목과 앱 데이터는 옮기지 않으므로 바뀐 뒤 한 번 다시 로그인한다.
 
 - **preinstall**: 이미 있는 데몬을 `launchctl bootout`으로 내리고, 프로세스가 끝날 때까지 최대 15초 기다린다. 데몬은 SIGTERM에 경로·DNS·pf를 정리한다.
 - **postinstall**: plist `root:wheel 0644`, `/Library/Sumunjang` `root:wheel`, `/Library/Logs/Sumunjang`와 `/Library/Application Support/Sumunjang`를 만들고, `launchctl enable` → `bootstrap`(이미 올라가 있으면 `kickstart -k`).
@@ -74,7 +77,7 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 | 파일 | 내용 |
 |---|---|
 | `mesh-agent` | agent 실행 파일(앱과 같은 판) |
-| `dev.sumunjang.agent.plist` | launchd 정의 |
+| `com.konnacoffe.sumunjang.agent.plist` | launchd 정의 |
 | `install.sh` | `installer/macos/app-install-agent.sh`. root로 `/Library/Sumunjang`에 복사하고 `bootstrap`/`kickstart` |
 | `uninstall.sh` | 제거 스크립트 |
 
@@ -93,7 +96,7 @@ installer/macos/build-pkg.sh             # release. 빠르게 볼 때는 SUMUNJA
 |---|---|
 | 서버 주소 | 관리자 승인 창(`osascript … with administrator privileges`) → 번들의 `service.sh configure <주소> <채널>` → `mesh-agent configure` → `agent.json`, 서비스가 올라가 있으면 `kickstart -k` |
 | 업데이트 채널 | 위와 같이 `agent.json`의 `update_channel` |
-| 로그인할 때 실행 | 사용자 LaunchAgent(`~/Library/LaunchAgents/dev.sumunjang.app.plist`). 관리자 승인 없이 정한다 |
+| 로그인할 때 실행 | 사용자 LaunchAgent(`~/Library/LaunchAgents/com.konnacoffe.sumunjang.plist`). 관리자 승인 없이 정한다 |
 
 - 서비스가 아직 없으면 `service.sh`는 번들 안 `mesh-agent`로 설정만 쓴다. 이어서 앱이 서비스를 설치할 때(2.2.1) 이 설정을 그대로 쓴다.
 - 일괄 배포(MDM 등)는 `.pkg`를 설치하기 전에 `/Library/Application Support/Sumunjang/agent.json`을 두면 된다(postinstall은 있는 파일을 덮지 않는다). 그러면 앱은 묻지 않는다.
@@ -147,7 +150,7 @@ installer/macos/build-pkg.sh
 ```
 
 스크립트가 하는 일
-- `codesign --force --timestamp --options runtime`(hardened runtime)으로 `mesh-agent`(식별자 `dev.sumunjang.agent`)와 앱 번들을 서명한다. `--deep`으로 서명하지 않고, 번들 안 `Frameworks`가 있으면 먼저 서명한다. 앱에 entitlements가 필요해지면 `SUMUNJANG_MAC_ENTITLEMENTS`.
+- `codesign --force --timestamp --options runtime`(hardened runtime)으로 `mesh-agent`(식별자 `com.konnacoffe.sumunjang.agent`)와 앱 번들을 서명한다. `--deep`으로 서명하지 않고, 번들 안 `Frameworks`가 있으면 먼저 서명한다. 앱에 entitlements가 필요해지면 `SUMUNJANG_MAC_ENTITLEMENTS`.
 - `productsign --timestamp`로 `.pkg`를 서명하고 `pkgutil --check-signature`로 확인한다.
 - `notarytool submit --wait` → `stapler staple` → `spctl --assess --type install`.
 - 다른 키체인을 쓰면 `SUMUNJANG_MAC_KEYCHAIN`.
@@ -207,7 +210,7 @@ Inno Setup을 Program Files 밖에 설치했으면 `$env:SUMUNJANG_ISCC`에 `ISC
 
 알려진 한계
 - 설치는 관리자 권한이 필요하다. 표준 사용자가 **다른 관리자 계정**으로 권한을 올리면(over-the-shoulder) 앱은 그 관리자 계정의 사용자 영역에 깔린다. 지금은 문서로만 안내한다. 사내 배포가 이런 방식이면 앱도 Program Files에 두는 것을 다시 정한다.
-- 앱 데이터(`%LOCALAPPDATA%\dev.sumunjang.app`, WebView2 데이터)는 제거하지 않는다.
+- 앱 데이터(`%LOCALAPPDATA%\com.konnacoffe.sumunjang`, WebView2 데이터)는 제거하지 않는다.
 
 ### 3.4 Authenticode 서명 (인증서가 생기면)
 

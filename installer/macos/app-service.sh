@@ -17,7 +17,7 @@ set -euo pipefail
 die() { echo "mesh-agent 서비스 제어 실패: $*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || die "root로 실행해야 합니다"
-LABEL=dev.sumunjang.agent
+LABEL=com.konnacoffe.sumunjang.agent
 PLIST="/Library/LaunchDaemons/$LABEL.plist"
 
 loaded() { launchctl print "system/$LABEL" >/dev/null 2>&1; }

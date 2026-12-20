@@ -2,7 +2,7 @@
 //!
 //! - Windows: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `Sumunjang` 값. 예전 설치 파일이 만든
 //!   시작프로그램 바로가기(`Startup\Sumunjang.lnk`)도 켜짐으로 보고, 바꿀 때 지운다.
-//! - macOS: 사용자 LaunchAgent(`~/Library/LaunchAgents/dev.sumunjang.app.plist`, `RunAtLoad`).
+//! - macOS: 사용자 LaunchAgent(`~/Library/LaunchAgents/com.konnacoffe.sumunjang.plist`, `RunAtLoad`).
 //!
 //! 어느 쪽이든 [`ARG`]를 붙여 띄운다. 앱은 이 인자로 시작하면 창 없이 트레이로 올라온다.
 //! 관리자 권한은 쓰지 않는다(이 사용자에게만 적용).
@@ -11,7 +11,7 @@
 pub const ARG: &str = "--autostart";
 
 #[cfg(any(target_os = "macos", test))]
-const LABEL: &str = "dev.sumunjang.app";
+const LABEL: &str = "com.konnacoffe.sumunjang";
 
 /// 지금 켜져 있는가.
 pub fn is_enabled() -> Result<bool, String> {
@@ -67,17 +67,30 @@ fn run_value(exe: &std::path::Path) -> String {
 mod imp {
     use std::path::{Path, PathBuf};
 
-    fn plist_path() -> Result<PathBuf, String> {
+    /// 0.1.0 이전 식별자(`dev.sumunjang.app`)로 만든 LaunchAgent. 켜짐으로 보고, 바꿀 때 지운다.
+    const LEGACY_LABEL: &str = "dev.sumunjang.app";
+
+    fn agent_path(label: &str) -> Result<PathBuf, String> {
         let home = std::env::var_os("HOME").ok_or("HOME을 알 수 없습니다")?;
-        Ok(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{}.plist", super::LABEL)))
+        Ok(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{label}.plist")))
+    }
+
+    fn plist_path() -> Result<PathBuf, String> {
+        agent_path(super::LABEL)
     }
 
     pub fn is_enabled() -> Result<bool, String> {
-        Ok(plist_path()?.is_file())
+        Ok(plist_path()?.is_file() || agent_path(LEGACY_LABEL)?.is_file())
     }
 
     pub fn set(enabled: bool, exe: &Path) -> Result<(), String> {
         let path = plist_path()?;
+        // 예전 식별자의 LaunchAgent가 남아 있으면 앱이 두 번 뜨므로 먼저 지운다.
+        if let Err(e) = std::fs::remove_file(agent_path(LEGACY_LABEL)?) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                return Err(format!("예전 로그인 때 실행 설정을 지우지 못했습니다: {e}"));
+            }
+        }
         if !enabled {
             return match std::fs::remove_file(&path) {
                 Ok(()) => Ok(()),
@@ -167,7 +180,7 @@ mod tests {
         let p = launch_agent_plist(Path::new("/Applications/Sumunjang & Co.app/Contents/MacOS/sumunjang-app"));
         assert!(p.contains("<string>/Applications/Sumunjang &amp; Co.app/Contents/MacOS/sumunjang-app</string>"));
         assert!(p.contains("<string>--autostart</string>") && p.contains("<key>RunAtLoad</key><true/>"));
-        assert!(p.contains("<string>dev.sumunjang.app</string>"));
+        assert!(p.contains("<string>com.konnacoffe.sumunjang</string>"));
         assert_eq!(run_value(Path::new(r"C:\Users\a b\Sumunjang.exe")), r#""C:\Users\a b\Sumunjang.exe" --autostart"#);
     }
 }

@@ -6,7 +6,7 @@
 | OS | 설치 스크립트 | 서비스 | 산출물(워크플로 → 아티팩트) |
 |---|---|---|---|
 | Linux x86_64 (systemd) | `deploy/linux/install.sh` | `sumunjang-server.service` | `server-linux` → `sumunjang-server-linux-x86_64` |
-| macOS 12+ (arm64·x86_64) | `deploy/macos/install.sh` | launchd 데몬 `dev.sumunjang.server` | `server-macos` → `sumunjang-server-macos-universal` |
+| macOS 12+ (arm64·x86_64) | `deploy/macos/install.sh` | launchd 데몬 `com.konnacoffe.sumunjang.server` | `server-macos` → `sumunjang-server-macos-universal` |
 | Windows 10/Server 2019+ x64 | `deploy/windows/install.ps1` | Windows 서비스 `SumunjangServer` | `server-windows` → `sumunjang-server-windows-x64` |
 | Docker (Linux x86_64) | `deploy/docker/entrypoint.sh`, `compose.yaml` | 컨테이너 | `server-linux` → `sumunjang-server-docker-image`, 선택 시 `ghcr.io/konnacoffe/sumunjang-server` |
 
@@ -102,10 +102,10 @@ Windows의 `C:\ProgramData\SumunjangServer`는 상속을 끊고 SYSTEM·Administ
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| 상태 | `sudo bash install.sh status` 또는 `systemctl status sumunjang-server` | `sudo launchctl print system/dev.sumunjang.server` | `Get-Service SumunjangServer` |
-| 중지 | `sudo systemctl stop sumunjang-server` | `sudo launchctl bootout system/dev.sumunjang.server` | `Stop-Service SumunjangServer` |
-| 시작 | `sudo systemctl start sumunjang-server` | `sudo launchctl bootstrap system /Library/LaunchDaemons/dev.sumunjang.server.plist` | `Start-Service SumunjangServer` |
-| 다시 시작 | `sudo systemctl restart sumunjang-server` | `sudo launchctl kickstart -k system/dev.sumunjang.server` | `Restart-Service SumunjangServer` |
+| 상태 | `sudo bash install.sh status` 또는 `systemctl status sumunjang-server` | `sudo launchctl print system/com.konnacoffe.sumunjang.server` | `Get-Service SumunjangServer` |
+| 중지 | `sudo systemctl stop sumunjang-server` | `sudo launchctl bootout system/com.konnacoffe.sumunjang.server` | `Stop-Service SumunjangServer` |
+| 시작 | `sudo systemctl start sumunjang-server` | `sudo launchctl bootstrap system /Library/LaunchDaemons/com.konnacoffe.sumunjang.server.plist` | `Start-Service SumunjangServer` |
+| 다시 시작 | `sudo systemctl restart sumunjang-server` | `sudo launchctl kickstart -k system/com.konnacoffe.sumunjang.server` | `Restart-Service SumunjangServer` |
 
 세 OS 모두 부팅 때 자동으로 시작하고(Windows는 지연된 자동 시작), 비정상 종료하면 다시 띄운다(systemd `Restart=on-failure`, launchd `KeepAlive.SuccessfulExit=false`, Windows 복구 동작 5초·5초·30초). 중지 요청(SIGTERM, SCM Stop)을 받으면 연결을 정리하고 DB를 checkpoint한 뒤 끝낸다.
 
@@ -151,7 +151,7 @@ sudo runuser -u sumunjang -- /usr/local/bin/sumunjang-server --config /etc/sumun
 
 ## 7. 클라이언트 agent와 같은 기기에서
 
-macOS·Windows에서 서버와 클라이언트를 한 기기에 둘 수 있다. 레이블·서비스 이름·경로가 다르다: 클라이언트는 `dev.sumunjang.agent`·`/Library/Sumunjang`(macOS), `Sumunjang`·`C:\Program Files\Sumunjang`(Windows). 포트는 서버 설정의 리스너만 쓴다.
+macOS·Windows에서 서버와 클라이언트를 한 기기에 둘 수 있다. 레이블·서비스 이름·경로가 다르다: 클라이언트는 `com.konnacoffe.sumunjang.agent`·`/Library/Sumunjang`(macOS), `Sumunjang`·`C:\Program Files\Sumunjang`(Windows). 포트는 서버 설정의 리스너만 쓴다.
 
 ## 8. Docker
 

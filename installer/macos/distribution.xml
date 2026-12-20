@@ -11,17 +11,17 @@
     </volume-check>
     <choices-outline>
         <line choice="default">
-            <line choice="dev.sumunjang.agent"/>
-            <line choice="dev.sumunjang.app"/>
+            <line choice="com.konnacoffe.sumunjang.agent"/>
+            <line choice="com.konnacoffe.sumunjang"/>
         </line>
     </choices-outline>
     <choice id="default"/>
-    <choice id="dev.sumunjang.agent" visible="false">
-        <pkg-ref id="dev.sumunjang.agent"/>
+    <choice id="com.konnacoffe.sumunjang.agent" visible="false">
+        <pkg-ref id="com.konnacoffe.sumunjang.agent"/>
     </choice>
-    <choice id="dev.sumunjang.app" visible="false">
-        <pkg-ref id="dev.sumunjang.app"/>
+    <choice id="com.konnacoffe.sumunjang" visible="false">
+        <pkg-ref id="com.konnacoffe.sumunjang"/>
     </choice>
-    <pkg-ref id="dev.sumunjang.agent" version="@VERSION@" onConclusion="none">mesh-agent.pkg</pkg-ref>
-    <pkg-ref id="dev.sumunjang.app" version="@VERSION@" onConclusion="none">sumunjang-app.pkg</pkg-ref>
+    <pkg-ref id="com.konnacoffe.sumunjang.agent" version="@VERSION@" onConclusion="none">mesh-agent.pkg</pkg-ref>
+    <pkg-ref id="com.konnacoffe.sumunjang" version="@VERSION@" onConclusion="none">sumunjang-app.pkg</pkg-ref>
 </installer-gui-script>

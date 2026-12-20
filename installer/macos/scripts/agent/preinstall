@@ -3,7 +3,7 @@
 # 데몬은 SIGTERM을 받으면 경로·DNS·pf 규칙을 지우고 끝난다(docs/client-agent.md 6.1).
 # 인자: $1 패키지 경로, $2 설치 위치, $3 대상 볼륨.
 
-LABEL=dev.sumunjang.agent
+LABEL=com.konnacoffe.sumunjang.agent
 
 # 부팅 볼륨이 아닌 곳에 설치할 때는 지금 돌고 있는 시스템을 건드리지 않는다.
 [ "${3:-/}" = "/" ] || exit 0
@@ -11,6 +11,13 @@ LABEL=dev.sumunjang.agent
 if launchctl print "system/$LABEL" >/dev/null 2>&1; then
     launchctl bootout "system/$LABEL" 2>/dev/null || true
 fi
+
+# 0.1.0 이전 식별자(dev.sumunjang.*)로 등록된 데몬. 남겨 두면 두 agent가 같은 실행 파일로 함께 돈다.
+LEGACY=dev.sumunjang.agent
+launchctl bootout "system/$LEGACY" 2>/dev/null || true
+rm -f "/Library/LaunchDaemons/$LEGACY.plist"
+pkgutil --forget dev.sumunjang.agent >/dev/null 2>&1 || true
+pkgutil --forget dev.sumunjang.app >/dev/null 2>&1 || true
 
 # 끝날 때까지 최대 15초 기다린다(정리 중에 실행 파일을 덮어쓰지 않게).
 for _ in $(seq 1 30); do
