@@ -2,7 +2,7 @@
   // 앱 설치 파일 내려받기. 일반 사용자는 로그인하면 이 화면만 본다(standalone). 관리자는 콘솔 안에서 같은 화면을 연다.
   // 새로고침하면 로그인 응답이 없어 이름을 모른다. 그래도 사용자용 안내를 보인다(관리자용 dl.lead는 콘솔 안에서만).
   // 목록은 서버 `<data_dir>/downloads`에 둔 파일(GET /api/v1/downloads). 이 컴퓨터의 OS 파일을 맨 위에 크게 보인다.
-  import { Banner, Button, EmptyState, Icon, Loading, t } from '@sumunjang/ui-shared';
+  import { Banner, BrandMark, Button, EmptyState, Icon, Loading, t } from '@sumunjang/ui-shared';
   import { api } from '../lib/api';
   import type { DownloadItem } from '../lib/api/types';
   import { errText } from '../lib/format';
@@ -31,7 +31,7 @@
   <div class={standalone ? 'card stack box' : 'stack'}>
     {#if standalone}
       <div class="head">
-        <p class="brand"><Icon name="logo" size={22} /> sumunjang</p>
+        <p class="brand"><BrandMark size={24} /> sumunjang</p>
         {#if onsignout}<Button variant="ghost" size="s" onclick={onsignout}>{t('shell.signOut')}</Button>{/if}
       </div>
     {/if}
@@ -76,7 +76,6 @@
   .box { width: min(520px, 100%); padding: var(--sp-6); }
   .head { display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; color: var(--text); margin: 0; }
-  .brand :global(svg) { color: var(--accent); }
   h1 { font-size: var(--fs-20); }
   .primary-dl {
     display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--radius-m, 8px);

@@ -2,7 +2,7 @@
   // 하나뿐인 로그인 화면(게이트웨이 주소 그대로). 관리자·사용자가 같은 계정으로 로그인하고,
   // 관리자는 콘솔로, 사용자는 앱 내려받기 화면으로, 앱에서 왔으면(client_id 등이 붙은 /login) 앱으로 돌아간다.
   // 비밀번호는 어디에도 남기지 않는다(단계가 바뀌면 입력칸을 비운다).
-  import { Banner, Button, Icon, TextInput, t } from '@sumunjang/ui-shared';
+  import { Banner, BrandMark, Button, TextInput, t } from '@sumunjang/ui-shared';
   import { tick } from 'svelte';
   import { api } from '../lib/api';
   import { errText } from '../lib/format';
@@ -73,13 +73,13 @@
     <p class="muted" role="status">{t('common.loading')}</p>
   {:else if session.stage === 'redirecting'}
     <div class="card stack box" role="status">
-      <p class="brand"><Icon name="logo" size={22} /> sumunjang</p>
+      <p class="brand"><BrandMark size={24} /> sumunjang</p>
       <h1>{t('login.title.redirecting')}</h1>
       <p class="muted">{t(fromApp ? 'login.lead.backToApp' : 'login.lead.redirecting')}</p>
     </div>
   {:else}
     <form class="card stack box" bind:this={form} onsubmit={submit} aria-labelledby="login-h" novalidate>
-      <p class="brand"><Icon name="logo" size={22} /> sumunjang</p>
+      <p class="brand"><BrandMark size={24} /> sumunjang</p>
       <h1 id="login-h">{t(`login.title.${session.stage}`)}</h1>
       <p class="muted">{t(fromApp ? `login.app.${session.stage}` : `login.lead.${session.stage}`)}</p>
 
@@ -121,7 +121,6 @@
   .wrap { min-height: 100vh; display: grid; place-items: center; padding: var(--sp-6) var(--sp-4); background: var(--bg); }
   .box { width: min(400px, 100%); padding: var(--sp-6); }
   .brand { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; color: var(--text); }
-  .brand :global(svg) { color: var(--accent); }
   h1 { font-size: var(--fs-20); }
   .err { font-size: var(--fs-13); }
   .actions { justify-content: flex-end; align-items: center; }

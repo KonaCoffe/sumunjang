@@ -2,7 +2,7 @@
   // 콘솔 껍데기: 왼쪽 사이드바 IA, 묶음 메뉴의 탭 줄, 상단 검색, 본문(경로별 지연 로딩), 연결 끊김 띠, 토스트, 변경 확인.
   // 로그인 전에는 로그인 화면, 관리자가 아닌 사용자는 앱 내려받기 화면만 본다.
   import type { Component } from 'svelte';
-  import { Button, ErrorState, Icon, Loading, Toaster, t } from '@sumunjang/ui-shared';
+  import { BrandMark, Button, ErrorState, Icon, Loading, Toaster, t } from '@sumunjang/ui-shared';
   import { NAV, SUBNAV, installLinkInterceptor, loc, match } from './lib/router.svelte';
   import { live, startLive, stopLive } from './lib/live.svelte';
   import { initSession, session, signOut } from './lib/session.svelte';
@@ -86,7 +86,7 @@
   <a class="skip" href="#main" onclick={(e) => { e.preventDefault(); main?.focus(); }}>{t('shell.skip')}</a>
 
   <nav class="side" class:open={navOpen} aria-label={t('shell.nav')}>
-    <a class="brand" href="/"><Icon name="logo" size={20} /><span>sumunjang</span></a>
+    <a class="brand" href="/"><BrandMark size={22} /><span>sumunjang</span></a>
     <ul>
       {#each NAV as n (n.id)}
         {@const on = m.route?.nav === n.id}
@@ -162,7 +162,6 @@
     background: var(--surface-2); border-right: 1px solid var(--border); padding: var(--sp-4) var(--sp-3);
   }
   .brand { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-4); color: var(--text); text-decoration: none; font-weight: 700; font-size: var(--fs-16); }
-  .brand :global(svg) { color: var(--accent); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   ul a {
     display: flex; align-items: center; gap: 10px; padding: 7px var(--sp-3); border-radius: 6px;
