@@ -15,7 +15,7 @@
 | `server-linux`(수동) | `build (linux x86_64, …)` | `ubuntu-24.04` | `deploy/linux/Dockerfile.build`로 배포용 `sumunjang-server`(콘솔 내장, 릴리스)를 만들고, `deploy/linux/install.sh`로 러너에 실제 설치·업데이트·제거해 본 뒤 설치 묶음을 아티팩트 `sumunjang-server-linux-x86_64`로 올린다. 이어 Docker 실행 이미지(`--target runtime`)를 만들어 환경 변수로 관리자를 만들고 다시 시작하는 시험을 한 뒤 `sumunjang-server-docker-image`(docker save)로 올리고, 입력 `push_image`가 켜져 있으면 GHCR에 올린다(`packages: write`). docker가 없는 개발 PC에서 쓴다 | 15~25분 |
 | `server-macos`(수동) | `build (macos universal, …)` | `macos-15` | arm64·x86_64 릴리스를 `lipo`로 합치고, `deploy/macos/install.sh`로 launchd 데몬 설치·제거를 시험한 뒤 아티팩트 `sumunjang-server-macos-universal`로 올린다(분 10배) | — |
 | `server-windows`(수동) | `build (windows x64, …)` | `windows-2025` | 릴리스(MSVC)를 만들고, Windows PowerShell 5.1로 `deploy/windows/install.ps1`을 돌려 서비스 등록·시작·재시작·제거를 시험한 뒤 아티팩트 `sumunjang-server-windows-x64`로 올린다 | — |
-| `windows-setup`(수동) | `build (windows x64 setup)` | `windows-2025` | `installer/windows/build-setup.ps1`로 서명 없는 Windows 설치 파일을 만들어 아티팩트로 올린다(입력 `server_url`) | — |
+| `windows-setup`(수동) | `build (windows x64 setup)` | `windows-2025` | `installer/windows/build-setup.ps1`로 서명 없는 Windows 설치 파일을 만들어 아티팩트로 올린다. 입력 `server_url`을 주면 그 주소를 넣은 사내 배포판, 비우면 설치 마법사에서 주소를 묻는 공개 배포판([installer.md](installer.md) 3.3) | — |
 
 시간은 저장소 크기와 의존성으로 어림한 값이다. 실제 값은 원격에서 처음 돌린 뒤 이 표를 고친다.
 

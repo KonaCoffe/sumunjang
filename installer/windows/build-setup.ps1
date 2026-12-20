@@ -84,7 +84,7 @@ if (-not $AppExe) {
         if ($ServerUrl -notmatch '^https://[A-Za-z0-9.:-]+(/.*)?$') { throw 'ServerUrl은 https:// 주소여야 합니다' }
         $env:SUMUNJANG_PRESET_SERVER = $ServerUrl
     } else {
-        Log '경고: -ServerUrl이 없어 게이트웨이 주소 없이 앱을 빌드합니다(이 앱으로는 로그인할 수 없습니다)'
+        Log '-ServerUrl이 없어 공개 배포판으로 만듭니다(설치 마법사의 서버 설정 페이지나 앱을 처음 켤 때 주소를 묻습니다)'
     }
     Push-Location (Join-Path $Root 'apps\sumunjang-app')
     try { Run $tauri (@('build', '--no-bundle', '--target', $Target) + $tauriProfile) } finally { Pop-Location; Remove-Item Env:SUMUNJANG_PRESET_SERVER -ErrorAction SilentlyContinue }
