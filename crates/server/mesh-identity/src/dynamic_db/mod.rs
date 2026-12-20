@@ -402,6 +402,13 @@ impl DynamicDatabaseEngine {
         if config.registered_apps.is_empty() {
             config.registered_apps = default_registered_apps();
         }
+        // 예전 판의 공개된 고정 client_secret은 새 무작위 값으로 바꾼다(아래에서 설정 파일에 저장한다).
+        for app in &mut config.registered_apps {
+            if mesh_common::is_published_default_client_secret(&app.client_secret) {
+                app.client_secret = generate_client_secret();
+                tracing::warn!(client_id = %app.client_id, "공개된 기본 client_secret을 새 값으로 바꿨습니다. 이 앱을 쓰는 곳에 새 값을 넣으세요");
+            }
+        }
         if config.admin_auth.seed_accounts.is_empty() {
             config.admin_auth.seed_accounts = mesh_common::default_admin_seed_accounts();
         }
