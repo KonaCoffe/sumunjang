@@ -16,6 +16,10 @@
   <a href="CONTRIBUTING.md">기여하기</a>
 </p>
 
+<p align="center">
+  <b>한국어</b> | <a href="README.en.md">English</a>
+</p>
+
 **수문장**(守門將)은 자체 호스팅하는 **메시 VPN·SSO·원격접속** 서버와 클라이언트예요.
 Rust로 만든 서버 바이너리 하나가 로그인, 기기별 접근 정책, 메시 제어와 중계, 원격 데스크톱 카탈로그, 관리 콘솔을 모두 맡고,
 macOS·Windows 클라이언트 앱 하나가 VPN과 원격접속을 맡아요.
