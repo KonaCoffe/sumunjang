@@ -1,5 +1,6 @@
 // @sumunjang/ui-shared: 콘솔(web/console)과 클라이언트 앱(web/app)이 함께 쓰는 토큰·컴포넌트·i18n.
 export { default as Banner } from './components/Banner.svelte';
+export { default as BrandMark } from './components/BrandMark.svelte';
 export { default as Button } from './components/Button.svelte';
 export { default as CidrInput } from './components/CidrInput.svelte';
 export { default as DataTable } from './components/DataTable.svelte';

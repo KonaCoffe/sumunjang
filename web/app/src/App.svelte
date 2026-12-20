@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Banner, Icon, StatusBadge, Toaster, t, type IconName } from '@sumunjang/ui-shared';
+  import { Banner, BrandMark, Icon, StatusBadge, Toaster, t, type IconName } from '@sumunjang/ui-shared';
   import { app, ensureAgent, layout, saveLayout, watchStatus, type View } from './lib/app.svelte';
   import { needsRegistration, phaseView } from './lib/logic';
   import Onboarding from './routes/Onboarding.svelte';
@@ -54,7 +54,7 @@
   {:else}
     <nav class="side" aria-label={t('nav.label')}>
       <div class="brand" data-tauri-drag-region>
-        {#if !layout.navCollapsed}<Icon name="logo" size={20} /> <span class="grow">Sumunjang</span>{/if}
+        {#if !layout.navCollapsed}<BrandMark size={22} /> <span class="grow">Sumunjang</span>{/if}
         <button class="fold" aria-label={t(layout.navCollapsed ? 'nav.expand' : 'nav.collapse')} title={t(layout.navCollapsed ? 'nav.expand' : 'nav.collapse')} aria-expanded={!layout.navCollapsed} onclick={toggleNav}>
           <Icon name="sidebar" size={16} />
         </button>

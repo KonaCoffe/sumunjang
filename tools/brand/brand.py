@@ -40,6 +40,8 @@ BRAND_DIR = ROOT / "assets" / "brand"
 CANDIDATES = BRAND_DIR / "candidates"
 SOURCE = BRAND_DIR / "source"
 APP_ICONS = ROOT / "apps" / "sumunjang-app" / "icons"
+WEB_BRAND = ROOT / "web" / "ui-shared" / "src" / "brand"  # 웹 화면의 로고(BrandMark.svelte)
+CONSOLE_PUBLIC = ROOT / "web" / "console" / "public"
 
 KEY = np.array([255, 0, 255], dtype=np.float32)
 API_MODELS = {
@@ -312,6 +314,18 @@ def cmd_apply(args, spec):
             p = out / ("%s.png" % name)
             img.save(p, optimize=True)
             written.append(p)
+    if "web" in args.only and not args.out:
+        # 작은 자리(사이드 메뉴·로그인, 20~24px)는 32px에서도 읽히게 만든 앱 아이콘을, 큰 자리(첫 실행)는 심볼을 쓴다.
+        WEB_BRAND.mkdir(parents=True, exist_ok=True)
+        for src_path, name, px in [(app, "icon-64.png", 64), (mark, "mark-192.png", 192)]:
+            if src_path.exists():
+                p = WEB_BRAND / name
+                Image.open(src_path).convert("RGBA").resize((px, px), Image.LANCZOS).save(p, optimize=True)
+                written.append(p)
+        if app.exists():
+            p = CONSOLE_PUBLIC / "favicon.png"
+            Image.open(app).convert("RGBA").resize((64, 64), Image.LANCZOS).save(p, optimize=True)
+            written.append(p)
     for p in written:
         print("  %s" % (p.relative_to(ROOT) if p.is_relative_to(ROOT) else p))
 
@@ -462,9 +476,9 @@ def main(argv=None):
     c = sub.add_parser("compose", help="mark·banner-art에 실제 글꼴로 글자를 얹어 wordmark·wordmark-ko·banner를 만든다")
     c.add_argument("--fonts", help="woff2 서브셋 폴더(기본: assets.json의 compose.fonts)")
 
-    a = sub.add_parser("apply", help="원본으로 앱·트레이 아이콘을 만든다")
+    a = sub.add_parser("apply", help="원본으로 앱·트레이 아이콘과 웹 화면 로고·파비콘을 만든다")
     a.add_argument("--out", help="출력 폴더(기본 apps/sumunjang-app/icons)")
-    a.add_argument("--only", nargs="+", choices=["app", "tray"], default=["app", "tray"])
+    a.add_argument("--only", nargs="+", choices=["app", "tray", "web"], default=["app", "tray", "web"])
 
     args = ap.parse_args(argv)
     spec = load_spec()

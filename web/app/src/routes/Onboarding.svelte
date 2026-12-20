@@ -5,7 +5,7 @@
   // 브라우저 SSO(PKCE)로 로그인하면 컴퓨터 이름으로 만든 기기 이름으로 바로 등록한다.
   // 그 이름을 쓸 수 없을 때(이름 규칙·중복 등)만 기기 이름을 묻는다.
   // again: 첫 실행을 마친 뒤 agent가 등록을 잃은 때(재설치로 기기 키를 잃음 등). 앱 로그인이 살아 있으면 바로 다시 등록한다.
-  import { Banner, Button, Icon, Select, TextInput, Toggle, t } from '@sumunjang/ui-shared';
+  import { Banner, BrandMark, Button, Select, TextInput, Toggle, t } from '@sumunjang/ui-shared';
   import { onMount } from 'svelte';
   import { api, errText } from '../lib/api';
   import { app, reloadInfo, watchStatus } from '../lib/app.svelte';
@@ -108,7 +108,7 @@
 
 <div class="wrap">
   <section class="box" aria-labelledby="onb-title">
-    <div class="logo"><Icon name="logo" size={36} /></div>
+    <div class="logo"><BrandMark variant="mark" size={72} /></div>
     <h1 id="onb-title">{t('onb.title')}</h1>
 
     {#if again && step === 'login'}
@@ -179,7 +179,7 @@
 <style>
   .wrap { height: 100%; display: grid; place-items: center; overflow: auto; padding: var(--sp-8); box-sizing: border-box; }
   .box { width: min(460px, 100%); display: flex; flex-direction: column; gap: var(--sp-4); }
-  .logo { color: var(--accent); }
+  .logo { line-height: 0; }
   h1 { font-size: var(--fs-24); margin: 0; }
   .server { margin: 0; font-size: var(--fs-13); color: var(--text-muted); }
   .end { justify-content: flex-end; }
