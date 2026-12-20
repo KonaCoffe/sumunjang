@@ -1,3 +1,5 @@
+**한국어** | [English](SECURITY.en.md)
+
 # 보안 정책
 
 ## 지원하는 버전

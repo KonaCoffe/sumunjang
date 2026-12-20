@@ -28,6 +28,13 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      # 의존성 crate의 릴리스 빌드 결과(두 아키텍처)를 실행 사이에 재사용한다(server-windows와 같음).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-release
+          # 설치 시험이 실패해도 컴파일한 의존성은 남긴다.
+          cache-on-failure: true
+          key: server
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"

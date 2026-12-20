@@ -27,6 +27,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
+      # 의존성 crate의 릴리스 빌드 결과를 실행 사이에 재사용한다. 두 번째 실행부터는 수문장 crate만 다시 컴파일한다.
+      # 배포 묶음은 수동 실행이라 어느 브랜치에서 돌려도 저장한다(키는 Cargo.lock과 툴체인으로 바뀐다).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-release
+          # 설치 시험이 실패해도 컴파일한 의존성은 남긴다.
+          cache-on-failure: true
+          # 잡 이름(build)이 windows-setup과 같아 키가 겹치지 않게 나눈다.
+          key: server
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
@@ -62,7 +71,7 @@ jobs:
           Invoke-Installer .\dist\install.ps1 install -Domain ci.example.com -Cert none -Listen 127.0.0.1:4719 -Stun none -MeshPool random -Admin ops
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '서비스가 돌지 않습니다' }
           Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4719/ | Out-Null
-          $body = @{ username = 'ops'; password = $env:SUMUNJANG_ADMIN_PASSWORD } | ConvertTo-Json
+          $body = @{ username = 'ops'; password = $env:SUMUNJANG_ADMIN_PASSWORD } | ConvertTo-Json -Compress
           Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body $body http://127.0.0.1:4719/api/admin/login | Out-Null
           Invoke-Installer .\dist\install.ps1 update
           if ((Get-Service SumunjangServer).Status -ne 'Running') { throw '업데이트 뒤 서비스가 돌지 않습니다' }
