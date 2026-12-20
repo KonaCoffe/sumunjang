@@ -112,7 +112,9 @@ fn load_config(args: &[String]) -> anyhow::Result<ServerConfig> {
 fn init_admin(config: &ServerConfig, user: &str) -> anyhow::Result<()> {
     let mut line = String::new();
     std::io::stdin().read_line(&mut line)?;
-    let password = line.trim_end_matches(['\r', '\n']);
+    // Windows PowerShell 5.1(.NET Framework)은 표준 입력을 리디렉션하면 콘솔 입력 인코딩의 프리앰블을 먼저 쓴다.
+    // 콘솔 코드 페이지가 UTF-8(65001)이면 비밀번호 앞에 BOM이 붙어 그대로 해시되므로 뗀다.
+    let password = line.trim_start_matches('\u{feff}').trim_end_matches(['\r', '\n']);
     anyhow::ensure!(!password.is_empty(), "비밀번호를 표준 입력으로 주세요");
     let id_dir = config.identity_dir();
     std::fs::create_dir_all(&id_dir)?;
