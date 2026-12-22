@@ -8,7 +8,7 @@
 | Linux x86_64 (systemd) | `deploy/linux/install.sh` | `sumunjang-server.service` | `server-linux` → `sumunjang-server-linux-x86_64` |
 | macOS 12+ (arm64·x86_64) | `deploy/macos/install.sh` | launchd 데몬 `com.konnacoffe.sumunjang.server` | `server-macos` → `sumunjang-server-macos-universal` |
 | Windows 10/Server 2019+ x64 | `deploy/windows/install.ps1` | Windows 서비스 `SumunjangServer` | `server-windows` → `sumunjang-server-windows-x64` |
-| Docker (Linux x86_64) | `deploy/docker/entrypoint.sh`, `compose.yaml` | 컨테이너 | `server-linux` → `sumunjang-server-docker-image`, 선택 시 `ghcr.io/konnacoffe/sumunjang-server` |
+| Docker (Linux x86_64) | `deploy/docker/entrypoint.sh`, `compose.yaml` | 컨테이너 | `server-linux` → `sumunjang-server-docker-image`, 선택 시 `ghcr.io/konacoffe/sumunjang-server` |
 
 아티팩트는 **설치 묶음**이다. 바이너리(웹 콘솔 내장), `.sha256`, 설치 스크립트(Linux는 unit·백업 파일도)가 한 폴더에 있어 스크립트가 옆의 바이너리를 쓰고 해시를 확인한다.
 
@@ -179,7 +179,7 @@ macOS·Windows에서 서버와 클라이언트를 한 기기에 둘 수 있다. 
 gh run download <run-id> -R KonnaCoffe/sumunjang -n sumunjang-server-docker-image -D . && docker load -i sumunjang-server-image.tar.gz
 ```
 
-`server-linux`를 `-f push_image=true`로 돌렸으면 `ghcr.io/konnacoffe/sumunjang-server:0.1.0`(`:latest`)을 받는다(private 패키지라 `docker login ghcr.io`가 필요하다). Docker가 있는 기기에서 직접 만들 수도 있다: `docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build --target runtime -t sumunjang-server .`
+`server-linux`를 `-f push_image=true`로 돌렸으면 `ghcr.io/konacoffe/sumunjang-server:0.2.0`(`:latest`)을 받는다. Docker가 있는 기기에서 직접 만들 수도 있다: `docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build --target runtime -t sumunjang-server .`
 
 ### 실행 (한 줄)
 
