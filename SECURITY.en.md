@@ -9,7 +9,7 @@ Security fixes go into `main` and the latest release. Older releases are not pat
 ## Reporting a vulnerability
 
 Do not open a public issue. Use GitHub's
-[private vulnerability reporting](https://github.com/KonnaCoffe/sumunjang/security/advisories/new) and include:
+[private vulnerability reporting](https://github.com/KonaCoffe/sumunjang/security/advisories/new) and include:
 
 - The affected version or commit
 - How to reproduce it (for example the request sent, the client or engine used, and the relevant part of the server configuration, without secrets)

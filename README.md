@@ -100,7 +100,7 @@ macOS `.pkg`와 Windows 설치 파일은 [installer/](installer)에서 만들어
 Rust 1.96(워크플로의 `RUST_TOOLCHAIN`)과 Node.js 22 이상이 필요해요.
 
 ```bash
-git clone https://github.com/KonnaCoffe/sumunjang.git
+git clone https://github.com/KonaCoffe/sumunjang.git
 cd sumunjang
 cd web && npm ci && npm run build && cd ..
 cargo build -p sumunjang-server --release
