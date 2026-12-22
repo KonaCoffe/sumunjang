@@ -99,7 +99,7 @@ The configuration and behavior of the client service `mesh-agent` are in [docs/c
 You need Rust 1.96 (the workflows' `RUST_TOOLCHAIN`) and Node.js 22 or later.
 
 ```bash
-git clone https://github.com/KonnaCoffe/sumunjang.git
+git clone https://github.com/KonaCoffe/sumunjang.git
 cd sumunjang
 cd web && npm ci && npm run build && cd ..
 cargo build -p sumunjang-server --release

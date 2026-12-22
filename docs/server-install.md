@@ -19,7 +19,7 @@
 ### Linux
 
 ```bash
-gh run download <run-id> -R KonnaCoffe/sumunjang -n sumunjang-server-linux-x86_64 -D sumunjang-server
+gh run download <run-id> -R KonaCoffe/sumunjang -n sumunjang-server-linux-x86_64 -D sumunjang-server
 ```
 
 ```bash
@@ -29,7 +29,7 @@ cd sumunjang-server && sudo bash install.sh install --domain mesh.example.com --
 ### macOS
 
 ```bash
-gh run download <run-id> -R KonnaCoffe/sumunjang -n sumunjang-server-macos-universal -D sumunjang-server
+gh run download <run-id> -R KonaCoffe/sumunjang -n sumunjang-server-macos-universal -D sumunjang-server
 ```
 
 ```bash
@@ -39,7 +39,7 @@ cd sumunjang-server && sudo bash install.sh install --domain mesh.example.com --
 ### Windows (관리자 PowerShell)
 
 ```powershell
-gh run download <run-id> -R KonnaCoffe/sumunjang -n sumunjang-server-windows-x64 -D sumunjang-server
+gh run download <run-id> -R KonaCoffe/sumunjang -n sumunjang-server-windows-x64 -D sumunjang-server
 powershell -ExecutionPolicy Bypass -File .\sumunjang-server\install.ps1 install -Domain mesh.example.com -Email ops@example.com
 ```
 
@@ -176,7 +176,7 @@ macOS·Windows에서 서버와 클라이언트를 한 기기에 둘 수 있다. 
 ### 받기
 
 ```bash
-gh run download <run-id> -R KonnaCoffe/sumunjang -n sumunjang-server-docker-image -D . && docker load -i sumunjang-server-image.tar.gz
+gh run download <run-id> -R KonaCoffe/sumunjang -n sumunjang-server-docker-image -D . && docker load -i sumunjang-server-image.tar.gz
 ```
 
 `server-linux`를 `-f push_image=true`로 돌렸으면 `ghcr.io/konacoffe/sumunjang-server:0.2.0`(`:latest`)을 받는다. Docker가 있는 기기에서 직접 만들 수도 있다: `docker buildx build --platform linux/amd64 -f deploy/linux/Dockerfile.build --target runtime -t sumunjang-server .`
