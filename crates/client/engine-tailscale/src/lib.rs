@@ -72,7 +72,13 @@ pub trait HelperChild: Send {
 
 /// 보조 프로그램을 띄우는 쪽. 시험은 [`fake`]를 쓴다.
 pub trait Spawner: Send + Sync {
-    fn spawn(&self) -> io::Result<HelperIo>;
+    /// `expect_key`면 보조 프로그램이 첫 틀로 인증 키를 기다리게 띄운다([`send_auth_key`]).
+    fn spawn(&self, expect_key: bool) -> io::Result<HelperIo>;
+}
+
+/// 사전 인증 키를 첫 틀로 넘긴다. 명령줄·환경 변수에는 남기지 않는다.
+fn send_auth_key(w: &mut dyn Write, key: &str) -> io::Result<()> {
+    write_frame(w, KIND_JSON, serde_json::json!({ "cmd": "auth_key", "key": key }).to_string().as_bytes())
 }
 
 /// 실제 실행 파일을 띄운다. 표준 오류는 agent 기록으로 옮긴다.
@@ -81,13 +87,16 @@ pub struct ProcessSpawner {
 }
 
 impl Spawner for ProcessSpawner {
-    fn spawn(&self) -> io::Result<HelperIo> {
+    fn spawn(&self, expect_key: bool) -> io::Result<HelperIo> {
         let p = &self.params;
         let mut cmd = Command::new(&p.helper);
         cmd.arg("--state-dir").arg(&p.state_dir).arg("--hostname").arg(&p.hostname);
         cmd.arg(format!("--accept-routes={}", p.accept_routes));
         if let Some(u) = p.control_url.as_deref().filter(|u| !u.is_empty()) {
             cmd.arg("--control-url").arg(u);
+        }
+        if expect_key {
+            cmd.arg("--auth-key-stdin");
         }
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(target_os = "windows")]
@@ -265,8 +274,15 @@ pub struct TsEngine {
 
 impl TsEngine {
     /// 보조 프로그램을 띄우고 패킷을 나르기 시작한다. 처음 띄우기에 실패하면(실행 파일이 없는 등) 바로 오류를 낸다.
-    pub fn start(id: String, priority: u32, spawner: Arc<dyn Spawner>, tun: Arc<dyn Tun>) -> io::Result<TsEngine> {
-        let first = spawner.spawn()?;
+    /// `auth_key`는 처음 띄울 때 한 번만 넘기고 들고 있지 않는다(다시 띄울 때는 상태 폴더의 노드 키로 붙는다).
+    pub fn start(id: String, priority: u32, spawner: Arc<dyn Spawner>, tun: Arc<dyn Tun>, auth_key: Option<&str>) -> io::Result<TsEngine> {
+        let mut first = spawner.spawn(auth_key.is_some())?;
+        if let Some(k) = auth_key {
+            if let Err(e) = send_auth_key(first.stdin.as_mut(), k) {
+                first.child.kill();
+                return Err(e);
+            }
+        }
         let (os_tx, _) = watch::channel(0u64);
         let inner = Arc::new(Inner {
             id,
@@ -498,7 +514,7 @@ fn supervise(inner: Arc<Inner>, spawner: Arc<dyn Spawner>, first: HelperIo) {
     while !inner.stop.load(Ordering::SeqCst) {
         let io = match next.take() {
             Some(io) => io,
-            None => match spawner.spawn() {
+            None => match spawner.spawn(false) {
                 Ok(io) => io,
                 Err(e) => {
                     tracing::warn!(id = %inner.id, error = %e, "보조 프로그램을 다시 띄우지 못했습니다");
