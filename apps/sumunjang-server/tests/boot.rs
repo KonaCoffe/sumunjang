@@ -5,12 +5,20 @@ use axum::http::{Request, StatusCode};
 use sumunjang_server::{config::ServerConfig, Server};
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn boots_with_identity_and_info() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+#[test]
+fn boots_with_identity_and_info() {
     let dir = std::env::temp_dir().join(format!("kms-boot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let config = ServerConfig { data_dir: dir.clone(), ..Default::default() };
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    rt.block_on(boot(&dir));
+    // 서버의 주기 작업은 런타임이 끝날 때까지 DB를 열어 둔다. Windows는 열려 있는 파일을 지우지 못한다.
+    drop(rt);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+async fn boot(dir: &std::path::Path) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let config = ServerConfig { data_dir: dir.to_path_buf(), ..Default::default() };
     let server = Server::build(config).await.expect("build");
     let app = server.router();
 
@@ -37,6 +45,4 @@ async fn boots_with_identity_and_info() {
     assert!(server.identity.verify_access_token("not-a-jwt").is_err());
     assert!(dir.join("identity/keys").exists() && dir.join("mesh.db").exists());
     server.shutdown();
-    drop(server);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
