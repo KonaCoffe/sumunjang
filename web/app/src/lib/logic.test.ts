@@ -17,6 +17,7 @@ import {
   phaseView,
   needsRegistration,
   isNeedLogin,
+  remoteHostProblems,
   remotePoint,
   stripDefaults,
   toBytes,
@@ -214,5 +215,20 @@ describe('Sumunjang Remote 모니터', () => {
     expect(nextMonitor(list, '왼쪽', -1)).toBe('오른쪽');
     expect(nextMonitor(list, '없는 이름', 1)).toBe('오른쪽'); // 모르면 주 모니터에서
     expect(nextMonitor([m('하나', 0, 0, true)], '하나', 1)).toBeNull();
+  });
+});
+
+describe('원격 접속 설정', () => {
+  it('포트·계정·전용 비밀번호', () => {
+    const f = { port: '2222', owner: 'PC\\han', mode: 'windows' as const, password: '' };
+    expect(remoteHostProblems(f, {})).toEqual({});
+    expect(remoteHostProblems({ ...f, port: '0', owner: ' ' }, {})).toEqual({ port: 'port', owner: 'owner' });
+    expect(remoteHostProblems({ ...f, port: '70000' }, {}).port).toBe('port');
+    const own = { ...f, mode: 'own' as const };
+    expect(remoteHostProblems(own, {}).password).toBe('required');
+    expect(remoteHostProblems({ ...own, password: '1234567' }, {}).password).toBe('short');
+    expect(remoteHostProblems({ ...own, password: '12345678' }, {})).toEqual({});
+    expect(remoteHostProblems(own, { owner: 'pc\\HAN', has_password: true })).toEqual({});
+    expect(remoteHostProblems(own, { owner: 'PC\\kim', has_password: true }).password).toBe('ownerChanged');
   });
 });

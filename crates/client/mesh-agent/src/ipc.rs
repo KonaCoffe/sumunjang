@@ -69,7 +69,9 @@ pub enum Request {
     FortiDisconnect { name: String },
     /// 프로필과 비밀번호를 지운다.
     FortiRemove { name: String },
-    /// AXGate SSL VPN: `{"cmd":"axgate","op":"list|import|connect|disconnect|status|remove",…}`.
+    /// 서비스가 시작될 때 자동으로 연결할지 정한다.
+    FortiSetAuto { name: String, enabled: bool },
+    /// AXGate SSL VPN: `{"cmd":"axgate","op":"list|import|connect|disconnect|status|remove|set_auto",…}`.
     Axgate {
         #[serde(flatten)]
         op: crate::agent::axgate::AxgateOp,
@@ -89,7 +91,7 @@ pub enum Request {
         #[serde(flatten)]
         op: crate::agent::remote_host::RhOp,
     },
-    /// AnyConnect 호환 엔진(`ac_list`·`ac_import`·`ac_connect`·`ac_disconnect`·`ac_remove`). 태그 없는 갈래라 맨 뒤에 둔다.
+    /// AnyConnect 호환 엔진(`ac_list`·`ac_import`·`ac_connect`·`ac_disconnect`·`ac_remove`·`ac_set_auto`). 태그 없는 갈래라 맨 뒤에 둔다.
     #[serde(untagged)]
     AnyConnect(crate::agent::anyconnect::AcRequest),
 }
@@ -123,7 +125,8 @@ impl Request {
             | Request::FortiImport { .. }
             | Request::FortiConnect { .. }
             | Request::FortiDisconnect { .. }
-            | Request::FortiRemove { .. } => Role::Operator,
+            | Request::FortiRemove { .. }
+            | Request::FortiSetAuto { .. } => Role::Operator,
         }
     }
 
@@ -147,6 +150,7 @@ impl Request {
             Request::FortiConnect { .. } => "forti_connect",
             Request::FortiDisconnect { .. } => "forti_disconnect",
             Request::FortiRemove { .. } => "forti_remove",
+            Request::FortiSetAuto { .. } => "forti_set_auto",
             Request::AnyConnect(r) => r.name(),
             Request::Axgate { op } => op.name(),
             Request::Tailscale { op } => op.name(),
@@ -517,7 +521,7 @@ mod tests {
             (Request::Axgate { op: AxgateOp::Connect { name: "office".into() } }, json!({"cmd": "axgate", "op": "connect", "name": "office"})),
             (Request::Axgate { op: AxgateOp::Remove { name: "office".into() } }, json!({"cmd": "axgate", "op": "remove", "name": "office"})),
             (Request::RemoteHost { op: RhOp::Status }, json!({"cmd": "remote_host", "op": "status"})),
-            (Request::RemoteHost { op: RhOp::Enable { owner: "me".into() } }, json!({"cmd": "remote_host", "op": "enable", "owner": "me"})),
+            (Request::RemoteHost { op: RhOp::Enable { owner: "me".into(), port: None, password: None, windows_password: false } }, json!({"cmd": "remote_host", "op": "enable", "owner": "me", "windows_password": false})),
             (Request::RemoteHost { op: RhOp::Disable }, json!({"cmd": "remote_host", "op": "disable"})),
         ];
         // AXGate 가져오기: 비밀은 secrets 아래로 받고, Debug(로그)에는 값이 나오지 않는다.
@@ -562,7 +566,7 @@ mod tests {
         assert_eq!(Request::WgConnect { name: String::new() }.required_role(), Role::Operator);
         // 원격 호스트는 LocalSystem 서비스와 방화벽을 바꾸므로 관리자만 켜고 끈다.
         assert_eq!(Request::RemoteHost { op: RhOp::Status }.required_role(), Role::Viewer);
-        assert_eq!(Request::RemoteHost { op: RhOp::Enable { owner: "me".into() } }.required_role(), Role::Admin);
+        assert_eq!(Request::RemoteHost { op: RhOp::Enable { owner: "me".into(), port: None, password: None, windows_password: false } }.required_role(), Role::Admin);
         assert_eq!(Request::RemoteHost { op: RhOp::Disable }.required_role(), Role::Admin);
     }
 

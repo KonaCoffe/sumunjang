@@ -79,7 +79,23 @@ export type ServiceAction = 'start' | 'stop' | 'restart' | 'enable' | 'disable' 
 /** 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 했는가(agent `remote_host`). 서비스가 등록돼 있으면 켠 것이다. */
 export interface RemoteHostStatus {
   state: 'unsupported' | 'not_installed' | 'stopped' | 'running';
+  /** 켜져 있으면 쓰는 포트, 꺼져 있으면 권하는 빈 포트. */
   port: number;
+  /** 로그인할 수 있는 Windows 계정(켜져 있을 때). 예전 agent는 없다. */
+  owner?: string | null;
+  /** 원격 접속 전용 비밀번호를 정해 두었다. */
+  has_password?: boolean;
+  /** 계정 칸의 기본값: 앱을 쓰는 Windows 사용자. */
+  default_owner?: string | null;
+}
+
+export interface RemoteHostSet {
+  port: number;
+  owner: string;
+  /** 전용 비밀번호. 없으면 정해 둔 것을 그대로 쓴다. */
+  password?: string;
+  /** 전용 비밀번호를 지우고 Windows 비밀번호로 로그인한다. */
+  windowsPassword: boolean;
 }
 
 export interface AgentStatus {

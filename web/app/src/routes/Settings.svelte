@@ -2,6 +2,7 @@
   import { Button, Dialog, Select, TextInput, Toggle, t, toast } from '@sumunjang/ui-shared';
   import { api, errText } from '../lib/api';
   import { app, applySettings, reloadInfo } from '../lib/app.svelte';
+  import { remoteHostProblems } from '../lib/logic';
   import type { RemoteHostStatus, Settings, Theme } from '../lib/types';
 
   const s = $derived(app.info!.settings);
@@ -28,17 +29,33 @@
   let remoteOn = $state(false);
   let remoteBusy = $state(false);
   let remoteFailed = $state(false);
+  // 포트·계정·비밀번호. 꺼져 있을 때는 켤 때, 켜져 있을 때는 "적용"을 누를 때 쓴다.
+  let rPort = $state('');
+  let rOwner = $state('');
+  let rMode = $state<'windows' | 'own'>('windows');
+  let rPassword = $state('');
+  const rBad = $derived(remoteHostProblems({ port: rPort, owner: rOwner, mode: rMode, password: rPassword }, remote ?? {}));
+  const rOk = $derived(!Object.keys(rBad).length);
+  const rChanged = $derived(
+    !!remote && (rPort.trim() !== String(remote.port) || rOwner.trim() !== (remote.owner ?? '') || (rMode === 'own') !== !!remote.has_password || !!rPassword),
+  );
   function showRemote(st: RemoteHostStatus) {
     remote = st;
     remoteOn = st.state !== 'not_installed';
+    rPort = String(st.port);
+    rOwner = st.owner ?? st.default_owner ?? '';
+    rMode = st.has_password ? 'own' : 'windows';
+    rPassword = '';
   }
   if (isWindows) api.remoteHostGet().then(showRemote).catch(() => (remoteFailed = true));
-  async function setRemote() {
+  async function setRemote(on: boolean) {
+    const was = !!remote && remote.state !== 'not_installed';
     remoteBusy = true;
     try {
-      showRemote(await api.remoteHostSet(remoteOn));
+      showRemote(await api.remoteHostSet(on, on ? { port: Number(rPort), owner: rOwner.trim(), password: rPassword && rMode === 'own' ? rPassword : undefined, windowsPassword: rMode === 'windows' } : undefined));
+      if (on && was) toast(t('set.remoteApplied'), { kind: 'ok' });
     } catch (e) {
-      remoteOn = !remoteOn;
+      remoteOn = was;
       toast(errText(e), { kind: 'danger' });
     } finally {
       remoteBusy = false;
@@ -113,15 +130,30 @@
   {#if isWindows}
     <section class="card" aria-labelledby="h-remote">
       <h2 id="h-remote">{t('set.remote')}</h2>
-      <Toggle label={t('set.remoteHost')} bind:checked={remoteOn} disabled={!remote || remoteBusy} onchange={setRemote} />
+      <Toggle label={t('set.remoteHost')} bind:checked={remoteOn} disabled={!remote || remoteBusy || (!remoteOn && !rOk)} onchange={setRemote} />
       {#if remote}
         <dl class="kv">
           <dt>{t('set.remoteState')}</dt><dd>{t(`set.remote.${remote.state}`)}</dd>
         </dl>
+        <form class="stack" onsubmit={(e) => { e.preventDefault(); if (remoteOn && rOk && rChanged) void setRemote(true); }}>
+          <div class="grid">
+            <TextInput label={t('set.remotePort')} bind:value={rPort} inputmode="numeric" mono disabled={remoteBusy} error={rBad.port ? t('net.portBad') : undefined} hint={t('set.remotePortHint')} />
+            <TextInput label={t('set.remoteOwner')} bind:value={rOwner} mono spellcheck={false} autocomplete="off" disabled={remoteBusy} error={rBad.owner ? t('set.remoteOwnerBad') : undefined} hint={t('set.remoteOwnerHint')} />
+            <Select label={t('set.remotePw')} bind:value={rMode} disabled={remoteBusy} options={[{ value: 'windows', label: t('set.remotePw.windows') }, { value: 'own', label: t('set.remotePw.own') }]} />
+            {#if rMode === 'own'}
+              <TextInput label={t('set.remotePw.own')} type="password" bind:value={rPassword} autocomplete="new-password" disabled={remoteBusy}
+                error={rPassword && rBad.password ? t('set.remotePw.short') : undefined}
+                hint={t(rBad.password === 'ownerChanged' ? 'set.remotePw.ownerChanged' : remote.has_password ? 'set.remotePw.keep' : 'set.remotePw.short')} />
+            {/if}
+          </div>
+          {#if remoteOn}
+            <div class="row"><Button type="submit" loading={remoteBusy} disabled={!rOk || !rChanged}>{t('set.remoteApply')}</Button></div>
+          {/if}
+        </form>
       {:else if remoteFailed}
         <p class="small muted">{t('set.remoteUnavailable')}</p>
       {/if}
-      <p class="small muted">{t('set.remoteHint', { port: remote?.port ?? 22 })}</p>
+      <p class="small muted">{t('set.remoteHint')}</p>
     </section>
   {/if}
 

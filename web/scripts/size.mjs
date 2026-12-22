@@ -2,9 +2,10 @@
 // gzip·brotli 크기를 더한다. 예산(frontend-design.md 9장): 첫 로딩 gzip 150KB 이하, 경로 하나 추가 30KB 이하.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants } from 'node:zlib';
 
-const dist = new URL('../console/dist/', import.meta.url).pathname;
+const dist = fileURLToPath(new URL('../console/dist/', import.meta.url));
 if (!existsSync(join(dist, 'index.html'))) { console.error('console/dist가 없습니다. 먼저 npm run build'); process.exit(1); }
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
 const gz = (b) => gzipSync(b, { level: 9 }).length;

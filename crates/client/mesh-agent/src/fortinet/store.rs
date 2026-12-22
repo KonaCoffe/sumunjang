@@ -45,6 +45,9 @@ pub struct FortiProfile {
     pub name: String,
     /// 사용자 엔진끼리의 순서(작을수록 앞). 가져온 순서대로 붙는다.
     pub priority: u32,
+    /// 서비스가 시작될 때 저장된 비밀번호로 연결한다. [`FortiStore::set_auto`]로만 바뀐다.
+    #[serde(default)]
+    pub auto_connect: bool,
     #[serde(flatten)]
     pub settings: FortiSettings,
 }
@@ -139,13 +142,24 @@ impl FortiStore {
         if let Some(pw) = password {
             self.secrets.set(&password_name(name), pw.as_bytes())?;
         }
-        let profile = FortiProfile { name: name.to_string(), priority, settings: s };
-        std::fs::create_dir_all(&self.dir)?;
-        let tmp = self.dir.join(format!("{name}.json.tmp"));
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&profile)?)?;
-        std::fs::rename(&tmp, self.file(name))?;
+        let profile = FortiProfile { name: name.to_string(), priority, auto_connect: old.is_some_and(|o| o.auto_connect), settings: s };
+        self.save(&profile)?;
         tracing::info!(name, host = %profile.settings.host, "FortiGate 프로필을 저장했습니다");
         Ok(profile)
+    }
+
+    fn save(&self, p: &FortiProfile) -> anyhow::Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        let tmp = self.dir.join(format!("{}.json.tmp", p.name));
+        std::fs::write(&tmp, serde_json::to_vec_pretty(p)?)?;
+        std::fs::rename(&tmp, self.file(&p.name))?;
+        Ok(())
+    }
+
+    pub fn set_auto(&self, name: &str, on: bool) -> anyhow::Result<()> {
+        let mut p = self.get(name)?;
+        p.auto_connect = on;
+        self.save(&p)
     }
 
     pub fn remove(&self, name: &str) -> anyhow::Result<()> {
@@ -209,8 +223,10 @@ mod tests {
         let mut s = settings();
         s.server_cert_sha256 = Some("ab".repeat(32));
         assert_eq!(store.import("lab", settings(), Some("pw2")).unwrap().priority, 2);
+        store.set_auto("office", true).unwrap();
         let p = store.import("office", s, None).unwrap();
         assert_eq!(p.priority, 1);
+        assert!(p.auto_connect && !store.get("lab").unwrap().auto_connect, "다시 가져와도 자동 연결을 지킨다");
         assert_eq!(p.settings.server_cert_sha256.as_deref(), Some(["AB"; 32].join(":").as_str()));
         let params = store.params(&p, Some("123456".into())).unwrap();
         assert_eq!(params.creds.password, "test-only-pw");

@@ -95,7 +95,7 @@ struct FakeState {
     connected: bool,
     name: String,
     user_routes: Vec<serde_json::Value>,
-    remote_host: bool,
+    remote_host: Option<mesh_agent::agent::remote_host::HostConfig>,
 }
 
 #[async_trait]
@@ -146,7 +146,7 @@ impl AgentLink for FakeLink {
                 Err(LinkError::Agent("가짜 agent는 WireGuard 설정을 다루지 않습니다".into()))
             }
             Request::FortiList => Ok(serde_json::json!({ "items": [] })),
-            Request::FortiImport { .. } | Request::FortiConnect { .. } | Request::FortiDisconnect { .. } | Request::FortiRemove { .. } => {
+            Request::FortiImport { .. } | Request::FortiConnect { .. } | Request::FortiDisconnect { .. } | Request::FortiRemove { .. } | Request::FortiSetAuto { .. } => {
                 Err(LinkError::Agent("가짜 agent는 FortiGate 프로필을 다루지 않습니다".into()))
             }
             Request::AnyConnect(_) => Err(LinkError::Agent("가짜 agent는 AnyConnect 프로필을 다루지 않습니다".into())),
@@ -176,14 +176,21 @@ impl AgentLink for FakeLink {
                 Ok(serde_json::json!({ "items": s.user_routes }))
             }
             Request::RemoteHost { op } => {
-                use mesh_agent::agent::remote_host::{RhOp, PORT};
+                use mesh_agent::agent::remote_host::{HostConfig, RhOp, DEFAULT_PORT};
                 match op {
                     RhOp::Status => {}
-                    RhOp::Enable { .. } => s.remote_host = true,
-                    RhOp::Disable => s.remote_host = false,
+                    RhOp::Enable { owner, port, password, windows_password } => {
+                        let old = s.remote_host.take();
+                        let port = port.or(old.as_ref().map(|o| o.port)).unwrap_or(DEFAULT_PORT);
+                        let has_password = !windows_password && (password.is_some() || old.is_some_and(|o| o.has_password));
+                        s.remote_host = Some(HostConfig { owner, port, has_password });
+                    }
+                    RhOp::Disable => s.remote_host = None,
                 }
-                let state = if s.remote_host { "running" } else { "not_installed" };
-                Ok(serde_json::json!({ "state": state, "port": PORT }))
+                Ok(match &s.remote_host {
+                    Some(c) => serde_json::json!({ "state": "running", "port": c.port, "owner": c.owner, "has_password": c.has_password }),
+                    None => serde_json::json!({ "state": "not_installed", "port": DEFAULT_PORT, "owner": null, "has_password": false }),
+                })
             }
         }
     }
