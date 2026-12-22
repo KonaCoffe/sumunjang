@@ -2,13 +2,16 @@
 //!
 //! - IPC: `{"cmd":"tailscale","op":"list|add|connect|disconnect|login|logout|remove", …}` 하나로 받는다.
 //! - 프로필은 `<state_dir>/tailscale/<이름>.json`(비밀 없음). tsnet 노드 상태(노드 키)는 `<이름>.node/`에 두고,
-//!   폴더는 root/SYSTEM만 읽게 만든다(0700). 로그인은 앱에 뜨는 링크로 하고, 키 같은 비밀을 이 agent가 받지 않는다.
+//!   폴더는 root/SYSTEM만 읽게 만든다(0700). 로그인은 앱에 뜨는 링크로 하거나, 연결 요청에
+//!   사전 인증 키(`auth_key`, Tailscale·Headscale)를 한 번 넘긴다. 키는 보조 프로그램의 표준 입력으로만 가고 저장·기록하지 않는다.
+//! - `control_url`을 정하면 Tailscale 대신 그 제어 서버(Headscale 등)에 등록한다.
 //! - 연결해 둔 프로필은 서비스가 다시 시작될 때 다시 연결한다(`auto_connect`). 끊으면 다시 연결하지 않는다.
 //! - 보조 프로그램 `sumunjang-tailscale`은 agent 실행 파일 옆에 둔다(설정 `tailscale_helper`로 바꿀 수 있다).
 //! - 사용자 엔진이다(잠기지 않음). 규칙표에서 서버 규칙(sumunjang mesh) 뒤에 붙는다.
 
 use super::Agent;
 use crate::engines::{Claim, VpnEngine};
+use crate::fortinet::Secret;
 use crate::ipc::Role;
 use crate::wireguard::store::check_name;
 use engine_mesh::DesiredOs;
@@ -34,7 +37,12 @@ pub enum TsOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         accept_routes: Option<bool>,
     },
-    Connect { name: String },
+    /// 연결. `auth_key`는 등록할 때 한 번 쓰는 사전 인증 키다(이미 등록돼 있으면 쓰이지 않는다).
+    Connect {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        auth_key: Option<Secret>,
+    },
     Disconnect { name: String },
     /// 로그인 링크를 새로 받는다.
     Login { name: String },
@@ -70,7 +78,19 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<TsOp> {
     let name = || args.get(1).cloned().ok_or_else(|| anyhow::anyhow!("이름이 필요합니다"));
     Ok(match args.first().map(String::as_str) {
         Some("list") => TsOp::List,
-        Some("connect") => TsOp::Connect { name: name()? },
+        Some("connect") => {
+            let name = name()?;
+            let auth_key = match args.get(2).map(String::as_str) {
+                None => None,
+                Some("--auth-key-stdin") => {
+                    let mut s = String::new();
+                    std::io::stdin().read_line(&mut s)?;
+                    Some(Secret(s.trim().to_string()))
+                }
+                Some(_) => anyhow::bail!("사용법: tailscale connect <이름> [--auth-key-stdin]  (키는 표준 입력으로만 받는다)"),
+            };
+            TsOp::Connect { name, auth_key }
+        }
         Some("disconnect") => TsOp::Disconnect { name: name()? },
         Some("login") => TsOp::Login { name: name()? },
         Some("logout") => TsOp::Logout { name: name()? },
@@ -90,7 +110,7 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<TsOp> {
             }
             TsOp::Add { name, hostname, control_url, accept_routes }
         }
-        _ => anyhow::bail!("tailscale <list|add|connect|disconnect|login|logout|remove> [이름] [--hostname H] [--control-url URL] [--no-accept-routes]"),
+        _ => anyhow::bail!("tailscale <list|add|connect|disconnect|login|logout|remove> [이름] [--hostname H] [--control-url URL] [--no-accept-routes] | connect <이름> [--auth-key-stdin]"),
     })
 }
 
@@ -173,6 +193,13 @@ impl TsStore {
             Some(o) => o.priority,
             None => self.list().iter().map(|p| p.priority).max().unwrap_or(0) + 1,
         };
+        if let (Some(o), Some(u)) = (&old, &control_url) {
+            // 노드 키는 등록한 제어 서버의 것이다. 서버가 바뀌면 새로 등록한다.
+            let node = self.node_dir(name);
+            if o.control_url.as_ref() != Some(u) && node.exists() {
+                std::fs::remove_dir_all(node)?;
+            }
+        }
         let p = TsProfile {
             name: name.to_string(),
             priority,
@@ -282,16 +309,19 @@ impl Agent {
             TsOp::Add { name, hostname, control_url, accept_routes } => {
                 let store = self.ts_store();
                 let n = name.clone();
-                let p = tokio::task::spawn_blocking(move || store.add(&n, hostname, control_url, accept_routes)).await??;
-                // 연결 중에 설정을 바꿨으면 다시 연결한다.
+                // 연결 중에 설정을 바꾸면 다시 연결한다. 제어 서버가 바뀌면 노드 상태를 지우므로 먼저 끊는다.
                 let running = self.rt.lock().await.tailscale.contains_key(&name);
                 if running {
                     self.ts_disconnect(&name, false).await?;
-                    self.ts_connect(&name).await?;
                 }
+                let added = tokio::task::spawn_blocking(move || store.add(&n, hostname, control_url, accept_routes)).await?;
+                if running {
+                    self.ts_connect(&name, None).await?;
+                }
+                let p = added?;
                 Ok(serde_json::json!({ "profile": p, "connected": running }))
             }
-            TsOp::Connect { name } => self.ts_connect(&name).await,
+            TsOp::Connect { name, auth_key } => self.ts_connect(&name, auth_key).await,
             TsOp::Disconnect { name } => self.ts_disconnect(&name, true).await.map(|_| serde_json::json!({})),
             TsOp::Login { name } => {
                 let e = self.ts_running(&name).await?;
@@ -332,17 +362,27 @@ impl Agent {
         Ok(serde_json::json!({ "items": items }))
     }
 
-    async fn ts_connect(&self, name: &str) -> anyhow::Result<serde_json::Value> {
+    async fn ts_connect(&self, name: &str, auth_key: Option<Secret>) -> anyhow::Result<serde_json::Value> {
+        let auth_key = auth_key.map(|k| k.0.trim().to_string()).filter(|k| !k.is_empty());
+        if auth_key.as_ref().is_some_and(|k| k.len() > 1024 || k.chars().any(|c| c.is_whitespace() || c.is_control())) {
+            anyhow::bail!("인증 키 형식이 올바르지 않습니다");
+        }
         let store = self.ts_store();
         let profile = store.get(name)?;
         let id = engine_id(name);
         let mut rt = self.rt.lock().await;
         if let Some(e) = rt.tailscale.get(name) {
-            if e.phase() != TsPhase::Stopped {
+            // 로그인을 기다리던 중에 인증 키를 받았으면 그 키로 다시 띄운다.
+            let register = auth_key.is_some() && e.phase() == TsPhase::NeedsLogin;
+            if e.phase() != TsPhase::Stopped && !register {
                 return Ok(serde_json::to_value(e.status())?);
             }
-            rt.tailscale.remove(name);
+            let old = rt.tailscale.remove(name);
             self.remove_engine(&mut rt, &id).await;
+            if let Some(old) = old {
+                // 노드 상태 폴더를 두 프로그램이 함께 쓰지 않게 끝나기를 기다린다.
+                let _ = tokio::task::spawn_blocking(move || old.stop()).await;
+            }
         }
         let (s2, n2) = (store.clone(), name.to_string());
         let node_dir = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
@@ -366,7 +406,7 @@ impl Agent {
         };
         self.ensure_adapter(&mut rt).await?;
         let port = rt.adapter.as_ref().expect("방금 만듦").ctx.mux.port(&id);
-        let engine = match TsEngine::start(id.clone(), params.priority, spawner, port.clone()) {
+        let engine = match TsEngine::start(id.clone(), params.priority, spawner, port.clone(), auth_key.as_deref()) {
             Ok(e) => Arc::new(e),
             Err(e) => {
                 port.close();
@@ -400,7 +440,7 @@ impl Agent {
         let store = self.ts_store();
         let profiles = tokio::task::spawn_blocking(move || store.list()).await.unwrap_or_default();
         for p in profiles.into_iter().filter(|p| p.auto_connect) {
-            if let Err(e) = self.ts_connect(&p.name).await {
+            if let Err(e) = self.ts_connect(&p.name, None).await {
                 tracing::warn!(name = %p.name, error = %e, "Tailscale 자동 연결 실패");
             }
         }
@@ -422,13 +462,16 @@ mod tests {
     #[test]
     fn ctl_and_json_shape() {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(parse_ctl(&a(&["connect", "home"])).unwrap(), TsOp::Connect { name: "home".into() });
+        assert_eq!(parse_ctl(&a(&["connect", "home"])).unwrap(), TsOp::Connect { name: "home".into(), auth_key: None });
+        assert!(parse_ctl(&a(&["connect", "home", "--auth-key", "x"])).is_err(), "키를 명령줄로 받지 않는다");
         let add = parse_ctl(&a(&["add", "home", "--hostname", "ts-mac", "--no-accept-routes"])).unwrap();
         assert_eq!(add, TsOp::Add { name: "home".into(), hostname: Some("ts-mac".into()), control_url: None, accept_routes: Some(false) });
         assert!(parse_ctl(&a(&["add", "home", "--authkey", "x"])).is_err());
-        let r = crate::ipc::Request::Tailscale { op: TsOp::Connect { name: "home".into() } };
+        let r = crate::ipc::Request::Tailscale { op: TsOp::Connect { name: "home".into(), auth_key: None } };
         assert_eq!(serde_json::to_value(&r).unwrap(), serde_json::json!({"cmd": "tailscale", "op": "connect", "name": "home"}));
         assert_eq!(r.required_role(), Role::Operator);
+        let k: crate::ipc::Request = serde_json::from_value(serde_json::json!({"cmd": "tailscale", "op": "connect", "name": "home", "auth_key": "hskey-1"})).unwrap();
+        assert!(!format!("{k:?}").contains("hskey-1"), "Debug에 키가 없다");
         assert_eq!(crate::ipc::Request::Tailscale { op: TsOp::List }.required_role(), Role::Viewer);
     }
 
@@ -450,6 +493,11 @@ mod tests {
         assert_eq!(s.list().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["home", "work"]);
         let node = s.prepare_node_dir("home").unwrap();
         std::fs::write(node.join("tailscaled.state"), b"x").unwrap();
+        s.add("home", Some("ts-mac2".into()), None, None).unwrap();
+        assert!(node.exists(), "제어 서버가 그대로면 등록을 지킨다");
+        s.add("home", None, Some("https://hs.example.com".into()), None).unwrap();
+        assert!(!node.exists(), "제어 서버가 바뀌면 새로 등록한다");
+        s.prepare_node_dir("home").unwrap();
         s.remove("home").unwrap();
         assert!(!node.exists() && s.get("home").is_err());
     }

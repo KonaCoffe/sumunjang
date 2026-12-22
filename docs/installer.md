@@ -118,7 +118,7 @@ sudo /Library/Sumunjang/uninstall.sh --purge    # 설정, 상태, 로그, System
 ### 2.4 내용 검사 (설치하지 않고)
 
 ```bash
-PKG=target/installer/macos/sumunjang-0.1.0-macos-arm64-unsigned.pkg
+PKG=target/installer/macos/sumunjang-0.2.0-macos-arm64-unsigned.pkg
 pkgutil --check-signature "$PKG"                       # 서명 없음이면 "no signature"
 pkgutil --expand "$PKG" /tmp/sumunjang-pkg                  # Distribution, 구성 요소별 Bom/PackageInfo/Scripts
 pkgutil --payload-files /tmp/sumunjang-pkg/mesh-agent.pkg  # 설치될 파일 목록
@@ -199,13 +199,13 @@ Inno Setup을 Program Files 밖에 설치했으면 `$env:SUMUNJANG_ISCC`에 `ISC
 |---|---|
 | 서비스 | `C:\Program Files\Sumunjang\mesh-agent.exe` + `wintun.dll`. `mesh-agent.exe install`로 SCM 서비스 `Sumunjang`(LocalSystem, 자동 시작) 등록, `sc failure`로 비정상 종료 때 다시 시작, `sc start` |
 | 앱 | `%LOCALAPPDATA%\Programs\Sumunjang\sumunjang-app.exe`, 시작 메뉴, (선택) 로그인 때 실행 |
-| Sumunjang Remote 호스트(선택 작업 `remotehost`, 기본 켬) | `C:\Program Files\Sumunjang\term-cli.exe`(원격접속 core의 CLI, 화면 없음). `term-cli.exe service install --owner <설치한 사용자>`로 SCM 서비스 `SumunjangTermSshd`(LocalSystem)를 등록하고 방화벽에 그 포트(기본 TCP 22, 포트 페이지에서 정함)를 연다. Windows OpenSSH 서버를 따로 켜 두었으면 다른 포트를 고르거나 끈다. 다시 설치(업데이트·포트 변경)할 때 `--password-file` 없이 등록하면 앞서 정한 Sumunjang Remote 전용 비밀번호를 그대로 둔다(Windows 계정에 비밀번호가 없는 PC는 전용 비밀번호로만 들어갈 수 있다). 로그인은 주인 계정의 Windows 비밀번호(또는 전용 비밀번호)로만 된다. 같은 이름의 서비스가 이미 등록돼 있으면 이 exe로 바꾼다. 제거 때 `service uninstall`. 작업은 처음 설치할 때만 묻는다. 그 뒤로는 앱 설정 화면의 "원격 접속 허용"이 agent IPC `remote_host`(관리자만)로 `service install`/`service uninstall`을 실행해 켜고 끈다. 업데이트는 서비스가 이미 등록돼 있을 때만 다시 등록하므로 앱에서 끈 것을 되살리지 않는다. 끄면 레지스트리 설정도 지우므로 전용 비밀번호를 정해 두었다면 다시 켤 때 새로 정해야 한다 |
+| Sumunjang Remote 호스트(선택 작업 `remotehost`, 기본 켬) | `C:\Program Files\Sumunjang\term-cli.exe`(원격접속 core의 CLI, 화면 없음). `term-cli.exe service install --owner <설치한 사용자>`로 SCM 서비스 `SumunjangTermSshd`(LocalSystem)를 등록하고 방화벽에 그 포트(기본 TCP 22, 포트 페이지에서 정함)를 연다. Windows OpenSSH 서버를 따로 켜 두었으면 다른 포트를 고르거나 끈다. 다시 설치(업데이트·포트 변경)할 때 `--password-file` 없이 등록하면 앞서 정한 Sumunjang Remote 전용 비밀번호를 그대로 둔다(Windows 계정에 비밀번호가 없는 PC는 전용 비밀번호로만 들어갈 수 있다). 로그인은 주인 계정의 Windows 비밀번호(또는 전용 비밀번호)로만 된다. 같은 이름의 서비스가 이미 등록돼 있으면 이 exe로 바꾼다. 제거 때 `service uninstall`. 작업은 처음 설치할 때만 묻는다. 그 뒤로는 앱 설정 화면의 "원격 접속 허용"이 agent IPC `remote_host`(관리자만)로 `service install`/`service uninstall`을 실행해 켜고 끄고, 포트·접속 계정·전용 비밀번호를 바꾼다. 업데이트는 서비스가 이미 등록돼 있을 때만 다시 등록하므로 앱에서 끈 것을 되살리지 않는다. 끄면 레지스트리 설정도 지우므로 전용 비밀번호를 정해 두었다면 다시 켤 때 새로 정해야 한다 |
 | 설정 | `%ProgramData%\Sumunjang`. 상속을 끊고 SYSTEM·Administrators 전체, Users 읽기만(일반 사용자가 `agent.json`의 서버 주소를 바꾸지 못하게) |
 | 사내 배포판 | `-ServerUrl`이면 `agent.json`이 없을 때만 깐다. 서버 설정 페이지는 나오지 않는다 |
 | 서버 설정 페이지 | 공개 배포판에서 `agent.json`이 없으면 작업 선택 다음에 서버 주소와 업데이트 채널(`stable`·`beta`, 직접 입력 가능)을 묻는다. `https://`·`http://` 주소를 받고(스킴을 빼면 https), 영문·숫자와 `. - : / _ ~`만 받는다. http는 평문이라 사내망 전용이다([client-agent.md](client-agent.md) 2장). `[Run]`에서 서비스를 시작하기 전에 `mesh-agent.exe configure`로 쓴다. 비워 두면 앱을 처음 켤 때 묻는다(UAC 승인) |
-| 원격 접속 포트 페이지 | 처음 설치에서 `remotehost` 작업을 고르면 포트를 묻는다(기본 22, Windows OpenSSH 서버와 겹치면 2222 등). 업데이트는 레지스트리(`HKLM\SOFTWARE\SumunjangTerm\Service`의 `Port`)에 있는 앞서 정한 포트로 다시 등록한다 |
+| 원격 접속 포트 페이지 | 처음 설치에서 `remotehost` 작업을 고르면 포트를 묻는다(기본 22, Windows OpenSSH 서버와 겹치면 2222 등). 업데이트는 레지스트리(`HKLM\SOFTWARE\SumunjangTerm\Service`의 `Port`)에 있는 앞서 정한 포트와 계정(`Owner`)으로 다시 등록한다(앱에서 바꾼 값을 되돌리지 않는다) |
 | 조용한 설치 인자 | `/SERVER=https://…`, `/CHANNEL=stable`, `/REMOTEPORT=22`. 페이지 대신 쓰고, 잘못된 값이면 설치를 멈춘다. `/SERVER=`는 있는 `agent.json`의 주소도 바꾼다. 예: `sumunjang-…-setup.exe /VERYSILENT /SERVER=https://mesh.example.com /TASKS="autostart,remotehost" /REMOTEPORT=2222` |
-| 업데이트 설치 | 파일을 덮기 전에 `net stop Sumunjang`·`net stop SumunjangTermSshd`, 앱 종료. 서비스 등록은 이미 있으면 실패해도 넘어가고 다시 시작한다 |
+| 업데이트 설치 | 파일을 덮기 전에 `net stop Sumunjang`·`net stop SumunjangTermSshd`, 앱 종료. 서비스가 이미 있으면 새 폴더의 exe를 가리키게 고치고 다시 시작한다. 설치 폴더는 늘 `C:\Program Files\Sumunjang`이다(`UsePreviousAppDir=no`). AppId가 같은 KonnaMesh의 `C:\Program Files\Konna`에 깔렸던 PC는 새 폴더로 옮기고 옛 폴더의 Sumunjang 파일을 지운다 |
 | 제거 | 앱 종료 → `net stop`(종료 때 경로·NRPT 정리) → `mesh-agent.exe uninstall` → 파일 삭제. 마지막에 `%ProgramData%\Sumunjang`(설정·기기 키)를 지울지 묻는다(기본 아니오, 조용한 제거면 남김) |
 
 알려진 한계

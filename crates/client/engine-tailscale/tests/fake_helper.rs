@@ -32,7 +32,7 @@ fn running() -> serde_json::Value {
 fn login_connect_roundtrip_restart_and_stop() {
     let fake = FakeHelper::new();
     let (tun, os) = FakeTun::pair("sumunjang0");
-    let e = TsEngine::start("ts:home".into(), 3, fake.spawner(), Arc::new(tun)).unwrap();
+    let e = TsEngine::start("ts:home".into(), 3, fake.spawner(), Arc::new(tun), None).unwrap();
     let changes = e.os_changes();
     assert_eq!(fake.spawns(), 1);
 
@@ -111,5 +111,5 @@ fn missing_helper_fails_start() {
     let fake = FakeHelper::new();
     fake.fail_spawn(true);
     let (tun, _os) = FakeTun::pair("sumunjang0");
-    assert!(TsEngine::start("ts:x".into(), 1, fake.spawner(), Arc::new(tun)).is_err());
+    assert!(TsEngine::start("ts:x".into(), 1, fake.spawner(), Arc::new(tun), None).is_err());
 }

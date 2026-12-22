@@ -258,3 +258,22 @@ export function nextMonitor(list: MonitorInfo[], current: string, step: 1 | -1):
   const from = at < 0 ? order.findIndex((m) => m.primary) : at;
   return order[(Math.max(0, from) + step + order.length) % order.length].name;
 }
+
+/** 원격 접속 설정 칸의 문제. 없으면 빈 객체(적용할 수 있다). `current`는 지금 등록된 설정이다. */
+export function remoteHostProblems(
+  f: { port: string; owner: string; mode: 'windows' | 'own'; password: string },
+  current: { owner?: string | null; has_password?: boolean },
+): { port?: 'port'; owner?: 'owner'; password?: 'short' | 'required' | 'ownerChanged' } {
+  const out: ReturnType<typeof remoteHostProblems> = {};
+  if (!/^\d{1,5}$/.test(f.port.trim()) || Number(f.port) < 1 || Number(f.port) > 65535) out.port = 'port';
+  if (!f.owner.trim()) out.owner = 'owner';
+  if (f.mode === 'own') {
+    // Windows처럼 대소문자를 가리지 않고, `.\name`은 `name`과 같다(agent `same_owner`).
+    const bare = (s: string) => s.trim().replace(/^(\.\\)+/, '').toLowerCase();
+    if (f.password) {
+      if ([...f.password].length < 8) out.password = 'short';
+    } else if (!current.has_password) out.password = 'required';
+    else if (bare(f.owner) !== bare(current.owner ?? '')) out.password = 'ownerChanged';
+  }
+  return out;
+}

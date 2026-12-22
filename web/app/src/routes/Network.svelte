@@ -7,7 +7,7 @@
   import { app, reloadInfo } from '../lib/app.svelte';
   import { isNeedLogin } from '../lib/logic';
   import {
-    ADD_ENGINES, ENGINE_LABEL, VIA_DIRECT, actionRequest, addVpnRequest, addVpnValid, canEdit, editInput, emptyAddInput, probeTarget, validHost, validHttpsUrl, validOptPort, validRouteList, engineLabel, isMissingSecret, listRequest, pendingHost, secretFields, sortItems, takesOtp, takesSecret, toItems, toRules,
+    ADD_ENGINES, ENGINE_LABEL, VIA_DIRECT, actionRequest, addVpnRequest, addVpnValid, autoRequest, canAuto, canEdit, tsConnectRequest, validControlUrl, editInput, emptyAddInput, probeTarget, validHost, validHttpsUrl, validOptPort, validRouteList, engineLabel, isMissingSecret, listRequest, pendingHost, secretFields, sortItems, takesOtp, takesSecret, toItems, toRules,
     toUserRoutes, userPrefixOk, userRouteClaim, userRouteRemove, userRoutePut, userRoutesList, validProfileName, viaOptions,
     type AddEngine, type ProbedCert,
     type PendingVpn, type RuleRow, type UserRoute, type VpnAction, type VpnEngine, type VpnItem, type VpnState,
@@ -223,6 +223,30 @@
     }
   }
 
+  // 사전 인증 키로 등록(Headscale·Tailscale). 키는 한 번 넘기고 화면에 남기지 않는다.
+  let tsKeyFor = $state<VpnItem | null>(null);
+  let tsKeyOpen = $state(false);
+  let tsKey = $state('');
+  async function registerWithKey(e: SubmitEvent) {
+    e.preventDefault();
+    if (!tsKeyFor || !tsKey.trim()) return;
+    const k = tsKey;
+    tsKey = '';
+    if (await act(tsKeyFor, 'connect', undefined, k)) tsKeyOpen = false;
+  }
+
+  // 서비스가 시작될 때 자동 연결(SSL VPN).
+  async function setAuto(i: VpnItem, on: boolean) {
+    try {
+      await api.vpnCall(autoRequest(i.engine, i.name, on));
+      toast(t(on ? 'net.done.autoOn' : 'net.done.autoOff', { name: i.name }), { kind: 'ok' });
+    } catch (e) {
+      toast(errText(e), { kind: 'danger' });
+    } finally {
+      await load();
+    }
+  }
+
   let addOpen = $state(false);
   let add = $state(emptyAddInput());
   // 편집 중이면 바꿀 프로필(이름·종류는 고정, 대화창에 없는 설정은 그대로 둔다).
@@ -286,7 +310,7 @@
   async function addVpn(e: SubmitEvent) {
     e.preventDefault();
     if (!addOk) return;
-    const { engine } = add;
+    const { engine, authKey } = add;
     const name = add.name.trim();
     addBusy = true;
     try {
@@ -296,23 +320,29 @@
       await load();
       if (engine === 'ts') {
         const it = items?.find((x) => x.engine === 'ts' && x.name === name);
-        if (it) await act(it, 'connect');
+        if (it) await act(it, 'connect', undefined, authKey);
       }
     } catch (err) {
       toast(errText(err), { kind: 'danger' });
     } finally {
       add.password = '';
       add.vpnKey = '';
+      add.authKey = '';
       add.conf = '';
       addBusy = false;
     }
   }
 
-  async function act(i: VpnItem, action: VpnAction, otp?: string) {
+  async function act(i: VpnItem, action: VpnAction, otp?: string, authKey?: string) {
     busy = `${key(i)}:${action}`;
     try {
-      const r = await api.vpnCall<{ phase?: string }>(actionRequest(i.engine, i.name, action, otp));
+      const r = await api.vpnCall<{ phase?: string }>(authKey?.trim() ? tsConnectRequest(i.name, authKey) : actionRequest(i.engine, i.name, action, otp));
       if (i.engine === 'ts' && action === 'connect' && r?.phase !== 'running') {
+        // 인증 키로 등록하면 로그인 창을 열지 않는다. 결과는 목록에 보인다.
+        if (authKey?.trim()) {
+          autoLogin = null;
+          return true;
+        }
         // 로그인이 필요하면 링크를 열고, 이미 로그인돼 있으면 곧 연결된다.
         autoLogin = key(i);
         return true;
@@ -475,12 +505,16 @@
             {/if}
             {#if i.state === 'login'}
               <div class="login row">
-                <span class="grow small">{i.loginReady ? t('net.tsLogin') : t('net.tsLoginWait')}</span>
+                <span class="grow small">{i.loginReady ? t(i.raw.control_url ? 'net.hsLogin' : 'net.tsLogin') : t('net.tsLoginWait')}</span>
+                <Button size="s" onclick={() => { tsKeyFor = i; tsKey = ''; tsKeyOpen = true; }}>{t('net.useAuthKey')}</Button>
                 <Button size="s" variant="primary" disabled={!i.loginReady} onclick={() => openLogin(i)}>{t('net.openLogin')}</Button>
               </div>
             {/if}
             {#if i.error}<p class="small danger-t">{i.error}</p>{/if}
             {#each i.warnings as w (w)}<p class="small warn-t">{w}</p>{/each}
+            {#if canAuto(i.engine)}
+              <Toggle label={t('net.auto')} checked={i.autoConnect} onchange={(on) => setAuto(i, on)} />
+            {/if}
             <div class="row actions">
               {#if i.state === 'off' || i.state === 'failed'}
                 <Button size="s" variant="primary" loading={busy === `${key(i)}:connect`} onclick={() => act(i, 'connect')}>{t('net.connect')}</Button>
@@ -619,6 +653,16 @@
   {/snippet}
 </Dialog>
 
+<Dialog bind:open={tsKeyOpen} title={t('net.authKeyTitle', { name: tsKeyFor?.name ?? '' })} size="s">
+  <form id="ts-key-form" class="stack" onsubmit={registerWithKey}>
+    <TextInput label={t('net.tsAuthKey')} type="password" bind:value={tsKey} autocomplete="off" required hint={t('net.tsAuthKeyHint')} />
+  </form>
+  {#snippet footer()}
+    <Button onclick={() => (tsKeyOpen = false)}>{t('common.cancel')}</Button>
+    <Button variant="primary" type="submit" form="ts-key-form" disabled={!tsKey.trim()} loading={!!tsKeyFor && busy === `${key(tsKeyFor)}:connect`}>{t('net.connect')}</Button>
+  {/snippet}
+</Dialog>
+
 <Dialog bind:open={addOpen} title={t(editing ? 'net.editVpnTitle' : 'net.addVpnTitle')} description={t(`net.addBody.${add.engine}`)} size="s">
   <form id="vpn-add-form" class="stack" onsubmit={addVpn}>
     <Select label={t('net.addKind')} options={ADD_ENGINES.map((e) => ({ value: e, label: ENGINE_LABEL[e] }))} bind:value={add.engine} onchange={onEngineChange} disabled={editing} />
@@ -626,6 +670,9 @@
       error={add.name.trim() && !validProfileName(add.name.trim()) ? t('net.profileNameBad') : undefined} />
     {#if add.engine === 'ts'}
       <TextInput label={t('net.tsHostname')} bind:value={add.hostname} mono spellcheck={false} />
+      <TextInput label={t('net.tsControl')} bind:value={add.controlUrl} mono spellcheck={false} placeholder="https://headscale.example.com" hint={t('net.tsControlHint')}
+        error={validControlUrl(add.controlUrl) ? undefined : t('net.tsControlBad')} />
+      <TextInput label={t('net.tsAuthKey')} type="password" bind:value={add.authKey} autocomplete="off" hint={t('net.tsAuthKeyHint')} />
     {:else if add.engine === 'wg'}
       <label class="conf">
         <span class="small">{t('net.wgConf')}</span>

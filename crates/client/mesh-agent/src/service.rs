@@ -14,6 +14,8 @@ use windows_service::{define_windows_service, service_dispatcher};
 pub const SERVICE_NAME: &str = "Sumunjang";
 const DISPLAY_NAME: &str = "Sumunjang Mesh Agent";
 const SERVICE_TYPE: ServiceType = ServiceType::OWN_PROCESS;
+/// 그 이름의 서비스가 없다(winerror.h).
+const ERROR_SERVICE_DOES_NOT_EXIST: i32 = 1060;
 
 define_windows_service!(ffi_service_main, service_main);
 
@@ -64,6 +66,7 @@ fn run_service() -> anyhow::Result<()> {
     result
 }
 
+/// 서비스를 등록한다. 이미 있으면 이 실행 파일을 가리키게 고친다(설치 폴더가 바뀐 업데이트).
 pub fn install() -> anyhow::Result<()> {
     let mgr = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
     let info = ServiceInfo {
@@ -78,8 +81,17 @@ pub fn install() -> anyhow::Result<()> {
         account_name: None, // LocalSystem
         account_password: None,
     };
-    mgr.create_service(&info, ServiceAccess::CHANGE_CONFIG)?;
-    println!("서비스 {SERVICE_NAME}를 등록했습니다. 시작: sc start {SERVICE_NAME}");
+    match mgr.open_service(SERVICE_NAME, ServiceAccess::CHANGE_CONFIG) {
+        Ok(svc) => {
+            svc.change_config(&info)?;
+            println!("서비스 {SERVICE_NAME}의 등록을 고쳤습니다. 시작: sc start {SERVICE_NAME}");
+        }
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST) => {
+            mgr.create_service(&info, ServiceAccess::CHANGE_CONFIG)?;
+            println!("서비스 {SERVICE_NAME}를 등록했습니다. 시작: sc start {SERVICE_NAME}");
+        }
+        Err(e) => return Err(e.into()),
+    }
     Ok(())
 }
 
