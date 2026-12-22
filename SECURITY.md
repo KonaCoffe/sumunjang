@@ -9,7 +9,7 @@
 ## 취약점 알리기
 
 공개 이슈로 올리지 마세요. GitHub의
-[비공개 취약점 신고](https://github.com/KonnaCoffe/sumunjang/security/advisories/new)로 다음 내용을 보내 주세요.
+[비공개 취약점 신고](https://github.com/KonaCoffe/sumunjang/security/advisories/new)로 다음 내용을 보내 주세요.
 
 - 영향을 받는 버전이나 커밋
 - 재현 방법(예: 보낸 요청, 사용한 클라이언트·엔진, 서버 설정의 관련 부분. 시크릿은 빼 주세요)
