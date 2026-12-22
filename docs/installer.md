@@ -118,7 +118,7 @@ sudo /Library/Sumunjang/uninstall.sh --purge    # 설정, 상태, 로그, System
 ### 2.4 내용 검사 (설치하지 않고)
 
 ```bash
-PKG=target/installer/macos/sumunjang-0.1.0-macos-arm64-unsigned.pkg
+PKG=target/installer/macos/sumunjang-0.2.0-macos-arm64-unsigned.pkg
 pkgutil --check-signature "$PKG"                       # 서명 없음이면 "no signature"
 pkgutil --expand "$PKG" /tmp/sumunjang-pkg                  # Distribution, 구성 요소별 Bom/PackageInfo/Scripts
 pkgutil --payload-files /tmp/sumunjang-pkg/mesh-agent.pkg  # 설치될 파일 목록
