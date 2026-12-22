@@ -7,6 +7,7 @@
 //!       [--no-gateway-routes] [--keepalive <초>] [--password-stdin]
 //! forti connect <이름> [--otp <토큰> | --otp -]
 //! forti disconnect|remove <이름>
+//! forti auto <이름> on|off            (서비스가 시작될 때 자동 연결)
 //! ```
 //! 비밀번호는 명령줄 인자로 받지 않는다(프로세스 목록·셸 기록에 남는다). `--password-stdin`으로 표준 입력에서 한 줄 읽는다.
 
@@ -27,6 +28,7 @@ pub fn parse(args: &[String]) -> anyhow::Result<Request> {
         Some("list") => Request::FortiList,
         Some("disconnect") => Request::FortiDisconnect { name: name()? },
         Some("remove") => Request::FortiRemove { name: name()? },
+        Some("auto") => Request::FortiSetAuto { name: name()?, enabled: crate::agent::vpn_auto::parse_on_off(args.get(2))? },
         Some("connect") => {
             let name = name()?;
             let otp = match (args.get(2).map(String::as_str), args.get(3).map(String::as_str)) {
@@ -43,7 +45,7 @@ pub fn parse(args: &[String]) -> anyhow::Result<Request> {
             let password = if password_stdin { Some(Secret(read_stdin_line()?)) } else { None };
             Request::FortiImport { name, settings, password }
         }
-        _ => anyhow::bail!("forti <list|import|connect|disconnect|remove> ..."),
+        _ => anyhow::bail!("forti <list|import|connect|disconnect|remove|auto> ..."),
     })
 }
 
@@ -108,6 +110,8 @@ mod tests {
         assert!(parse(&v("import office --host h --user u --password x")).is_err());
         assert!(parse(&v("import office --user u")).is_err());
         assert!(parse(&v("connect")).is_err());
+        assert_eq!(parse(&v("auto office on")).unwrap(), Request::FortiSetAuto { name: "office".into(), enabled: true });
+        assert!(parse(&v("auto office")).is_err());
     }
 
     #[test]
@@ -123,6 +127,9 @@ mod tests {
         assert_eq!(r.name(), "forti_import");
         assert_eq!(serde_json::to_value(Request::FortiConnect { name: "a".into(), otp: None }).unwrap(), json!({"cmd": "forti_connect", "name": "a"}));
         assert_eq!(serde_json::to_value(Request::FortiList).unwrap(), json!({"cmd": "forti_list"}));
+        let auto = Request::FortiSetAuto { name: "a".into(), enabled: false };
+        assert_eq!(serde_json::to_value(&auto).unwrap(), json!({"cmd": "forti_set_auto", "name": "a", "enabled": false}));
+        assert_eq!(auto.required_role(), crate::ipc::Role::Operator);
         assert_eq!(Request::FortiList.required_role(), crate::ipc::Role::Viewer);
         assert_eq!(Request::FortiConnect { name: "a".into(), otp: None }.required_role(), crate::ipc::Role::Operator);
     }

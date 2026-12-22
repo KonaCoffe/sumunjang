@@ -36,6 +36,7 @@ pub mod axgate;
 pub mod tailscale;
 pub mod remote_host;
 pub mod user_routes;
+pub mod vpn_auto;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -298,6 +299,8 @@ pub struct Agent {
     shared: Arc<Mutex<Shared>>,
     /// 시험이 넣는 가짜 Tailscale 보조 프로그램. 없으면 실행 파일을 띄운다.
     ts_spawner: Mutex<Option<Arc<dyn engine_tailscale::Spawner>>>,
+    /// 아직 붙지 않은 SSL VPN 자동 연결(엔진 ID별).
+    vpn_auto: Mutex<HashMap<String, vpn_auto::Pending>>,
     /// 사용자 라우팅 규칙과 그 파일.
     user_routes: Arc<RwLock<Vec<UserRoute>>>,
     off_claims: Arc<RwLock<Vec<ipnet::IpNet>>>,
@@ -367,6 +370,7 @@ impl Agent {
             rt: tokio::sync::Mutex::new(Runtime::default()),
             shared: Arc::new(Mutex::new(Shared::new(phase, last_error))),
             ts_spawner: Mutex::new(None),
+            vpn_auto: Mutex::new(HashMap::new()),
         })
     }
 
@@ -831,6 +835,7 @@ impl Agent {
 
     /// 서비스를 끝낼 때: 모든 엔진을 끊는다.
     pub async fn shutdown(&self) {
+        self.auto_cancel_all();
         self.disconnect().await;
         let names: Vec<String> = self.rt.lock().await.wg.keys().cloned().collect();
         for n in names {
@@ -942,7 +947,7 @@ impl Handler for Arc<Agent> {
             Request::WgConnect { name } => self.wg_connect(&name).await,
             Request::WgDisconnect { name } => self.wg_disconnect(&name).await.map(|_| serde_json::json!({})),
             Request::WgRemove { name } => self.wg_remove(&name).await.map(|_| serde_json::json!({})),
-            r @ (Request::FortiList | Request::FortiImport { .. } | Request::FortiConnect { .. } | Request::FortiDisconnect { .. } | Request::FortiRemove { .. }) => self.forti_handle(r).await,
+            r @ (Request::FortiList | Request::FortiImport { .. } | Request::FortiConnect { .. } | Request::FortiDisconnect { .. } | Request::FortiRemove { .. } | Request::FortiSetAuto { .. }) => self.forti_handle(r).await,
             Request::AnyConnect(r) => self.anyconnect(r).await,
             Request::Axgate { op } => self.axgate(op).await,
             Request::Tailscale { op } => self.tailscale(op).await,

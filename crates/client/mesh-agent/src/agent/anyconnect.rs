@@ -9,6 +9,7 @@
 //!   그래서 틀린 비밀번호나 인증서 문제로 실패해도 OS 경로·DNS는 바뀌지 않는다.
 //! - 2단계 토큰은 `ac_connect`의 `otp`로 한 번 받고 저장하지 않는다.
 
+use super::vpn_auto::Gate;
 use super::Agent;
 use crate::engines::{Claim, VpnEngine};
 use crate::secrets::SecretStore;
@@ -40,6 +41,8 @@ pub enum AcRequest {
     AcDisconnect { name: String },
     /// 프로필과 비밀번호를 지운다(연결 중이면 끊는다).
     AcRemove { name: String },
+    /// 서비스가 시작될 때 자동으로 연결할지 정한다.
+    AcSetAuto { name: String, enabled: bool },
 }
 
 impl std::fmt::Debug for AcRequest {
@@ -51,6 +54,7 @@ impl std::fmt::Debug for AcRequest {
             AcRequest::AcConnect { name, otp } => f.debug_struct("AcConnect").field("name", name).field("otp", &otp.as_ref().map(|_| "<숨김>")).finish(),
             AcRequest::AcDisconnect { name } => f.debug_struct("AcDisconnect").field("name", name).finish(),
             AcRequest::AcRemove { name } => f.debug_struct("AcRemove").field("name", name).finish(),
+            AcRequest::AcSetAuto { name, enabled } => f.debug_struct("AcSetAuto").field("name", name).field("enabled", enabled).finish(),
         }
     }
 }
@@ -70,6 +74,7 @@ impl AcRequest {
             AcRequest::AcConnect { .. } => "ac_connect",
             AcRequest::AcDisconnect { .. } => "ac_disconnect",
             AcRequest::AcRemove { .. } => "ac_remove",
+            AcRequest::AcSetAuto { .. } => "ac_set_auto",
         }
     }
 }
@@ -123,7 +128,7 @@ impl VpnEngine for AcVpn {
 }
 
 impl Agent {
-    fn ac_store(&self) -> Arc<AcStore> {
+    pub(super) fn ac_store(&self) -> Arc<AcStore> {
         Arc::new(AcStore::new(self.cfg.state_dir.join("anyconnect"), Arc::new(SecretVault(self.secrets.clone()))))
     }
 
@@ -142,6 +147,14 @@ impl Agent {
             AcRequest::AcConnect { name, otp } => self.ac_connect(&name, otp).await,
             AcRequest::AcDisconnect { name } => self.ac_disconnect(&name).await.map(|_| serde_json::json!({})),
             AcRequest::AcRemove { name } => self.ac_remove(&name).await.map(|_| serde_json::json!({})),
+            AcRequest::AcSetAuto { name, enabled } => {
+                let (store, n) = (self.ac_store(), name.clone());
+                tokio::task::spawn_blocking(move || store.set_auto(&n, enabled)).await??;
+                if !enabled {
+                    self.auto_cancel(&engine_id(&name));
+                }
+                Ok(serde_json::json!({}))
+            }
         }
     }
 
@@ -151,7 +164,9 @@ impl Agent {
         let mut items = vec![];
         for p in profiles {
             let status = self.ac_running(&p.engine_id()).await;
-            items.push(serde_json::json!({ "profile": p, "connected": status.is_some(), "status": status }));
+            let connected = status.is_some();
+            let status = status.or_else(|| self.auto_status(&p.engine_id()));
+            items.push(serde_json::json!({ "profile": p, "connected": connected, "status": status }));
         }
         Ok(serde_json::json!({ "items": items }))
     }
@@ -165,6 +180,12 @@ impl Agent {
     }
 
     pub async fn ac_connect(&self, name: &str, otp: Option<String>) -> anyhow::Result<serde_json::Value> {
+        self.auto_cancel(&engine_id(name));
+        self.ac_connect_gated(name, otp, None).await
+    }
+
+    /// `gate`는 자동 연결일 때만 있다. 로그인하는 사이에 취소됐으면 붙이지 않고 닫는다.
+    pub(super) async fn ac_connect_gated(&self, name: &str, otp: Option<String>, gate: Option<&Gate>) -> anyhow::Result<serde_json::Value> {
         let id = engine_id(name);
         if let Some(st) = self.ac_running(&id).await {
             return Ok(st);
@@ -179,10 +200,17 @@ impl Agent {
         if let Err(err) = tokio::task::spawn_blocking(move || e.wait_ready(CONNECT_TIMEOUT)).await? {
             let e = engine.clone();
             let _ = tokio::task::spawn_blocking(move || e.stop()).await;
-            anyhow::bail!("AnyConnect 연결 실패({name}): {err}");
+            // 자동 연결이 다시 시도할 오류인지 가리게 원래 오류를 안에 남긴다. 응답에는 이 문장만 나간다.
+            let msg = format!("AnyConnect 연결 실패({name}): {err}");
+            return Err(anyhow::Error::new(err).context(msg));
         }
         let mut rt = self.rt.lock().await;
         let stop = |e: Arc<AcEngine>| tokio::task::spawn_blocking(move || e.stop());
+        if gate.is_some_and(Gate::is_cancelled) {
+            drop(rt);
+            let _ = stop(engine).await;
+            anyhow::bail!("자동 연결을 취소했습니다");
+        }
         // 그새 같은 이름이 붙었으면 새 것은 버린다.
         if let Some(st) = rt.adapter.as_ref().and_then(|ad| ad.ctx.engines.lock().unwrap().iter().find(|e| e.id() == id).map(|e| e.status())) {
             drop(rt);
@@ -207,7 +235,12 @@ impl Agent {
 
     pub async fn ac_disconnect(&self, name: &str) -> anyhow::Result<()> {
         let id = engine_id(name);
+        let pending = self.auto_cancel(&id);
+        // 붙이는 중이었으면 끝나기를 기다렸다가(런타임 잠금) 본다.
         if self.ac_running(&id).await.is_none() {
+            if pending {
+                return Ok(());
+            }
             anyhow::bail!("연결되지 않은 AnyConnect 프로필입니다: {name}");
         }
         let mut rt = self.rt.lock().await;
@@ -217,6 +250,7 @@ impl Agent {
     }
 
     pub async fn ac_remove(&self, name: &str) -> anyhow::Result<()> {
+        self.auto_cancel(&engine_id(name));
         if self.ac_running(&engine_id(name)).await.is_some() {
             self.ac_disconnect(name).await?;
         }
@@ -247,6 +281,7 @@ impl Agent {
 ///           (비밀번호는 표준 입력에서 읽는다. 명령줄에 남기지 않는다)
 /// ac connect <이름> [--otp -]      ('-'이면 2단계 토큰을 표준 입력에서 읽는다)
 /// ac disconnect|remove <이름>
+/// ac auto <이름> on|off            (서비스가 시작될 때 자동 연결)
 /// ```
 pub fn parse_ctl(args: &[String]) -> anyhow::Result<crate::ipc::Request> {
     let name = || args.get(1).cloned().ok_or_else(|| anyhow::anyhow!("이름이 필요합니다"));
@@ -259,6 +294,7 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<crate::ipc::Request> {
         Some("list") => AcRequest::AcList,
         Some("disconnect") => AcRequest::AcDisconnect { name: name()? },
         Some("remove") => AcRequest::AcRemove { name: name()? },
+        Some("auto") => AcRequest::AcSetAuto { name: name()?, enabled: super::vpn_auto::parse_on_off(args.get(2))? },
         Some("connect") => {
             let name = name()?;
             let otp = match (args.get(2).map(String::as_str), args.get(3).map(String::as_str)) {
@@ -295,7 +331,7 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<crate::ipc::Request> {
             }
             AcRequest::AcImport { name, profile: p }
         }
-        _ => anyhow::bail!("사용법: ac list | import <이름> --server <URL> --user <아이디> ... | connect <이름> [--otp -] | disconnect|remove <이름>"),
+        _ => anyhow::bail!("사용법: ac list | import <이름> --server <URL> --user <아이디> ... | connect <이름> [--otp -] | disconnect|remove <이름> | auto <이름> on|off"),
     };
     Ok(crate::ipc::Request::AnyConnect(req))
 }
@@ -316,6 +352,7 @@ mod tests {
             (AcRequest::AcConnect { name: "office".into(), otp: Some("123456".into()) }, json!({"cmd": "ac_connect", "name": "office", "otp": "123456"})),
             (AcRequest::AcDisconnect { name: "office".into() }, json!({"cmd": "ac_disconnect", "name": "office"})),
             (AcRequest::AcRemove { name: "office".into() }, json!({"cmd": "ac_remove", "name": "office"})),
+            (AcRequest::AcSetAuto { name: "office".into(), enabled: true }, json!({"cmd": "ac_set_auto", "name": "office", "enabled": true})),
         ];
         for (req, want) in cases {
             let outer = Request::AnyConnect(req.clone());

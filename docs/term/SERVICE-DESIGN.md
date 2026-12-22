@@ -60,14 +60,17 @@ On a sumunjang client the Windows installer and `mesh-agent` (IPC `remote_host`)
 
 ### 1. CLI surface (`term-cli/src/commands.rs`, `main.rs`)
 
-- `service install --owner <user> [--port N] [--agent-port N] [--password-file PATH]`
+- `service install --owner <user> [--port N] [--agent-port N] [--password-file PATH | --password-stdin | --windows-password]`
   Needs elevation (check and exit with a clear message if not elevated). Registers the
   service (`CreateServiceW`, auto-start, restart-on-failure), writes config to an HKLM registry key
   (`KEY_PATH` in `term-cli/src/winsvc.rs`) with an ACL of SYSTEM + Administrators only, adds the
-  firewall rule, starts the service. Idempotent.
+  firewall rule, starts the service. Idempotent. Before changing anything it refuses a port another program holds.
+  `--password-stdin` reads the separate password from one line of stdin, `--windows-password` forgets it, and with
+  neither the stored one is kept - unless `--owner` names another account, which is refused.
 - `service uninstall`, `service start`, `service stop` — needs elevation.
 - `service status` — no elevation needed; prints `not-installed` / `stopped` / `running`
   and exits 1/2/0 respectively. Callers (the installer, `mesh-agent`) rely on this contract.
+- `service config` — needs elevation; prints `{"owner", "port", "has_password"}` as one JSON line, never the hash.
 - `service run` — the SCM entry point (`StartServiceCtrlDispatcherW`). Add
   `service run --console` so the same logic runs in the foreground for testing without
   installing anything.

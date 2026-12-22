@@ -57,6 +57,9 @@ fn decode_hex(s: &str) -> anyhow::Result<Vec<u8>> {
     (0..t.len()).step_by(2).map(|i| u8::from_str_radix(&t[i..i + 2], 16).map_err(Into::into)).collect()
 }
 
+/// 자동 연결 프로필이 다시 붙는 간격(초).
+const AUTO_RECONNECT_SECS: u32 = 30;
+
 pub struct AxgateStore {
     dir: PathBuf,
     vault: Arc<dyn Vault>,
@@ -103,6 +106,7 @@ impl AxgateStore {
             Some(p) => p.priority,
             None => self.list().iter().map(|p| p.priority + 1).max().unwrap_or(1),
         };
+        profile.auto_connect = old.as_ref().is_some_and(|o| o.auto_connect);
         if profile.virtual_mac.as_deref().is_none_or(|m| m.trim().is_empty()) {
             profile.virtual_mac = Some(match old.as_ref().and_then(|o| o.virtual_mac.clone()) {
                 Some(m) => m,
@@ -139,12 +143,23 @@ impl AxgateStore {
                 self.vault.set(&secret_key(name, what), s.expose().as_bytes())?;
             }
         }
-        std::fs::create_dir_all(&self.dir)?;
-        let tmp = self.dir.join(format!("{name}.json.tmp"));
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&profile)?)?;
-        std::fs::rename(&tmp, self.file(name))?;
+        self.save(&profile)?;
         tracing::info!(name, host = %profile.host, "AXGate 프로필을 가져왔습니다");
         Ok(profile)
+    }
+
+    fn save(&self, p: &Profile) -> anyhow::Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        let tmp = self.dir.join(format!("{}.json.tmp", p.name));
+        std::fs::write(&tmp, serde_json::to_vec_pretty(p)?)?;
+        std::fs::rename(&tmp, self.file(&p.name))?;
+        Ok(())
+    }
+
+    pub fn set_auto(&self, name: &str, on: bool) -> anyhow::Result<()> {
+        let mut p = self.get(name)?;
+        p.auto_connect = on;
+        self.save(&p)
     }
 
     pub fn remove(&self, name: &str) -> anyhow::Result<()> {
@@ -166,10 +181,16 @@ impl AxgateStore {
             _ => None,
         };
         let pin = profile.pin().map_err(|e| anyhow::anyhow!(e))?;
+        let mut run = profile.clone();
+        if run.auto_connect && run.reconnect_count == 0 {
+            // 켤 때 네트워크가 아직 없거나 터널이 끊겨도 계속 붙는다. 거절된 로그인은 엔진이 다시 시도하지 않는다.
+            run.reconnect_count = u32::MAX;
+            run.reconnect_secs = run.reconnect_secs.max(AUTO_RECONNECT_SECS);
+        }
         Ok(AxgateRuntime {
             id: engine_id(name),
             priority: profile.priority,
-            profile: profile.clone(),
+            profile: run,
             password,
             vpn_key,
             tunnel_key,
@@ -204,6 +225,8 @@ mod tests {
         // 다시 가져올 때 비밀을 비우면 저장된 값을 쓰고, 순서와 MAC을 지킨다.
         let mut p2 = sample();
         p2.port = 443;
+        assert_eq!(st.runtime(&p).unwrap().profile.reconnect_count, 0);
+        st.set_auto("office", true).unwrap();
         let again = st.import("office", p2, ImportSecrets::default()).unwrap();
         assert_eq!((again.priority, again.virtual_mac.as_deref(), again.port), (1, Some(mac.as_str()), 443));
         let second = st.import("lab", sample(), secrets("x")).unwrap();
@@ -213,6 +236,8 @@ mod tests {
         let rt = st.runtime(&again).unwrap();
         assert_eq!((rt.id.as_str(), rt.password.expose(), rt.vpn_key.expose()), ("axgate:office", "hunter2", "vk-1"));
         assert!(rt.tunnel_key.is_none());
+        assert!(again.auto_connect && !second.auto_connect, "다시 가져와도 자동 연결을 지킨다");
+        assert_eq!((rt.profile.reconnect_count, rt.profile.reconnect_secs), (u32::MAX, 30));
 
         st.remove("office").unwrap();
         assert!(vault.get("axgate.office.password").unwrap().is_none());

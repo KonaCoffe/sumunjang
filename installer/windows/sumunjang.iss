@@ -122,7 +122,7 @@ Filename: "{sys}\sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden; 
 ; Sumunjang Remote 호스트: 설치한 사용자를 주인으로 등록한다(Sumunjang Term이 등록한 같은 서비스가 있으면 이 exe로 바꾼다).
 ; 이름만 넘기면 로컬 계정으로 보므로 도메인 계정도 로그인할 수 있게 DOMAIN\이름으로 넘긴다.
 ; 처음 설치면 작업 선택을 따르고, 업데이트면 서비스가 이미 있을 때만 다시 등록한다(PrepareToInstall이 멈춘 것을 새 exe로 띄운다).
-Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{%USERDOMAIN}\{username}"" --port {code:GetRemotePort}"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
+Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{code:GetRemoteOwner}"" --port {code:GetRemotePort}"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
 Filename: "{#UserAppDir}\{#AppExe}"; Description: "Sumunjang 실행"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
@@ -247,6 +247,13 @@ begin
     Result := IntToStr(StrToInt(Trim(PortPage.Values[0])))
   else
     Result := ExistingRemotePort;
+end;
+
+// 업데이트면 앞서 정한 계정(앱에서 바꾼 계정을 설치한 사용자로 되돌리지 않게), 처음이면 설치한 사용자.
+function GetRemoteOwner(Param: String): String;
+begin
+  if not RegQueryStringValue(HKLM64, RemoteKey, 'Owner', Result) or (Trim(Result) = '') then
+    Result := ExpandConstant('{%USERDOMAIN}\{username}');
 end;
 
 // 파일을 깔기 전에 정한다: 앱이 아직 없으면 처음 설치다.

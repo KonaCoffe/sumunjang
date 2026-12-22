@@ -948,26 +948,48 @@ fn autostart_set(enabled: bool) -> CmdResult<bool> {
 #[tauri::command]
 async fn remote_host_get(state: State<'_, AppState>) -> CmdResult<serde_json::Value> {
     use mesh_agent::agent::remote_host::RhOp;
-    state.agent.call(Request::RemoteHost { op: RhOp::Status }).await.map_err(link_err)
+    state.agent.call(Request::RemoteHost { op: RhOp::Status }).await.map(with_default_owner).map_err(link_err)
 }
 
-/// 원격 호스트를 켜고 끈다. 로그인할 수 있는 계정은 앱을 쓰는 이 Windows 사용자(`DOMAIN\name`)다.
-/// agent가 관리자 연결에만 허락한다.
+/// 원격 호스트를 켜고(켜져 있으면 설정을 바꾸고) 끈다. `owner`를 비우면 앱을 쓰는 이 Windows 사용자다.
+/// 전용 비밀번호는 agent로만 넘기고 앱이 저장하지 않는다. agent가 관리자 연결에만 허락한다.
 #[tauri::command]
-async fn remote_host_set(state: State<'_, AppState>, enabled: bool) -> CmdResult<serde_json::Value> {
+async fn remote_host_set(
+    state: State<'_, AppState>,
+    enabled: bool,
+    port: Option<u16>,
+    owner: Option<String>,
+    password: Option<String>,
+    windows_password: Option<bool>,
+) -> CmdResult<serde_json::Value> {
     use mesh_agent::agent::remote_host::RhOp;
     let op = if enabled {
-        let name = std::env::var("USERNAME").map_err(|_| "Windows 사용자 이름을 알 수 없습니다".to_string())?;
-        // 이름만 넘기면 로컬 계정(`.\name`)으로 보므로 도메인 계정은 로그인하지 못한다. `DOMAIN\name`으로 넘긴다.
-        let owner = match std::env::var("USERDOMAIN") {
-            Ok(domain) if !domain.is_empty() => format!("{domain}\\{name}"),
-            _ => name,
-        };
-        RhOp::Enable { owner }
+        let owner = owner.map(|o| o.trim().to_string()).filter(|o| !o.is_empty()).or_else(default_owner);
+        RhOp::Enable {
+            owner: owner.ok_or_else(|| "Windows 사용자 이름을 알 수 없습니다".to_string())?,
+            port,
+            password: password.filter(|p| !p.is_empty()).map(mesh_agent::fortinet::Secret),
+            windows_password: windows_password.unwrap_or(false),
+        }
     } else {
         RhOp::Disable
     };
-    state.agent.call(Request::RemoteHost { op }).await.map_err(link_err)
+    state.agent.call(Request::RemoteHost { op }).await.map(with_default_owner).map_err(link_err)
+}
+
+/// 앱을 쓰는 이 Windows 사용자. 이름만 넘기면 로컬 계정(`.\name`)으로 보아 도메인 계정이 로그인하지 못하므로 `DOMAIN\name`으로 쓴다.
+fn default_owner() -> Option<String> {
+    let name = std::env::var("USERNAME").ok().filter(|n| !n.is_empty())?;
+    Some(match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{name}"),
+        _ => name,
+    })
+}
+
+/// 화면이 계정 칸에 채울 기본값을 더한다(agent는 LocalSystem이라 앱 사용자를 모른다).
+fn with_default_owner(mut v: serde_json::Value) -> serde_json::Value {
+    v["default_owner"] = serde_json::json!(default_owner());
+    v
 }
 
 /// 개인 설정(원격접속 연결, VPN 프로필, 라우팅 규칙)을 지금 서버와 맞춘다. 화면을 열 때 부른다.
@@ -1029,7 +1051,7 @@ fn vpn_request_allowed(req: &Request) -> bool {
 }
 
 /// Tailscale 로그인 링크를 기본 브라우저로 연다. 링크는 화면이 아니라 agent 상태에서 직접 읽는다(화면이 임의 주소를
-/// 열게 하지 않는다). https 링크만 연다.
+/// 열게 하지 않는다). https 링크와, 프로필에 정한 제어 서버(Headscale)와 같은 곳의 http 링크만 연다.
 #[tauri::command]
 async fn ts_open_login(state: State<'_, AppState>, name: String) -> CmdResult<()> {
     let list = state.agent.call(Request::Tailscale { op: mesh_agent::agent::tailscale::TsOp::List }).await.map_err(link_err)?;
@@ -1041,7 +1063,11 @@ fn ts_login_url(list: &serde_json::Value, name: &str) -> Option<String> {
     let items = list["items"].as_array()?;
     let it = items.iter().find(|i| i["profile"]["name"] == name)?;
     let url = it["status"]["auth_url"].as_str()?;
-    url.starts_with("https://").then(|| url.to_string())
+    let same_server = || {
+        let (a, b) = (reqwest::Url::parse(url).ok()?, reqwest::Url::parse(it["profile"]["control_url"].as_str()?).ok()?);
+        Some(a.scheme() == "http" && a.origin() == b.origin())
+    };
+    (url.starts_with("https://") || same_server() == Some(true)).then(|| url.to_string())
 }
 
 
@@ -1074,5 +1100,11 @@ mod vpn_tests {
         assert_eq!(ts_login_url(&list("https://login.tailscale.com/a/x"), "other"), None);
         assert_eq!(ts_login_url(&list("http://evil/a"), "home"), None);
         assert_eq!(ts_login_url(&list("file:///etc/passwd"), "home"), None);
+        // 자체 제어 서버가 http면 그 서버의 링크만 연다.
+        let hs = |u: &str| serde_json::json!({"items": [{"profile": {"name": "home", "control_url": "http://hs.lan:8080"}, "status": {"auth_url": u}}]});
+        assert!(ts_login_url(&hs("http://hs.lan:8080/register/x"), "home").is_some());
+        assert_eq!(ts_login_url(&hs("http://hs.lan/register/x"), "home"), None);
+        assert_eq!(ts_login_url(&hs("http://evil/a"), "home"), None);
+        assert_eq!(ts_login_url(&hs("file:///etc/passwd"), "home"), None);
     }
 }
