@@ -17,6 +17,10 @@ struct Shared {
     out: Mutex<Option<PipeWriter>>,
     got: Mutex<VecDeque<Vec<u8>>>,
     cmds: Mutex<Vec<String>>,
+    /// 받은 인증 키들.
+    keys: Mutex<Vec<String>>,
+    /// 마지막으로 띄울 때 인증 키를 기다리게 했는가.
+    expected_key: AtomicBool,
     cv: Condvar,
     /// 마지막으로 띄운 가짜가 표준 입력 끝을 봤다(엔진이 닫았다).
     exited: AtomicBool,
@@ -77,6 +81,14 @@ impl FakeHelper {
         self.0.cmds.lock().unwrap().clone()
     }
 
+    pub fn auth_keys(&self) -> Vec<String> {
+        self.0.keys.lock().unwrap().clone()
+    }
+
+    pub fn expected_key(&self) -> bool {
+        self.0.expected_key.load(Ordering::SeqCst)
+    }
+
     /// 가짜가 죽은 것처럼 출력을 닫는다.
     pub fn crash(&self) {
         drop(self.0.out.lock().unwrap().take());
@@ -93,7 +105,7 @@ impl FakeHelper {
 }
 
 impl Spawner for FakeHelper {
-    fn spawn(&self) -> io::Result<HelperIo> {
+    fn spawn(&self, expect_key: bool) -> io::Result<HelperIo> {
         if self.0.fail_spawn.load(Ordering::SeqCst) {
             return Err(io::Error::new(io::ErrorKind::NotFound, "가짜 보조 프로그램이 없습니다"));
         }
@@ -102,6 +114,7 @@ impl Spawner for FakeHelper {
         *self.0.out.lock().unwrap() = Some(to_engine_w);
         let exited = Arc::new(AtomicBool::new(false));
         self.0.spawns.fetch_add(1, Ordering::SeqCst);
+        self.0.expected_key.store(expect_key, Ordering::SeqCst);
         let shared = self.0.clone();
         let ex = exited.clone();
         std::thread::spawn(move || {
@@ -115,6 +128,9 @@ impl Spawner for FakeHelper {
                     }
                     KIND_JSON => {
                         let v: serde_json::Value = serde_json::from_slice(&buf[..n]).unwrap_or_default();
+                        if let Some(k) = v["key"].as_str() {
+                            shared.keys.lock().unwrap().push(k.to_string());
+                        }
                         shared.cmds.lock().unwrap().push(v["cmd"].as_str().unwrap_or("").to_string());
                     }
                     _ => {}

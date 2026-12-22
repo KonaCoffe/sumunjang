@@ -367,6 +367,7 @@ async fn token_stored_as_hash_and_survives_restart() {
     assert_eq!(m.unwrap().self_node.addresses, a.addresses);
     let b = register(&app, "sso-u1", key(2), "b").await;
     assert_ne!(b.addresses, a.addresses, "다시 연 뒤에도 쓰던 주소를 피한다");
+    drop(app); // Windows는 열려 있는 DB 파일을 지우지 못한다.
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -72,7 +72,7 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 
 | 요청 | 필요 역할 | 응답 `data` |
 |---|---|---|
-| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `last_error`, 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
+| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `last_error`(자동 연결을 포함해 연결을 시작하지 못한 이유도 남는다), 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
 | `{"cmd":"routes"}` | viewer | 설치할 OS 경로(`tun`/`blackhole`), 아직 적용 못 한 경로(`pending`), 출구 경로표 |
 | `{"cmd":"whereis","ip":"203.0.113.7"}` | viewer | `destination`(`self_addr`/`mesh`/`egress`/`subnet`/`direct`, 출구면 규칙 ID·동작·장애 여부·출구 이름), 맞는 OS 경로 |
 | `{"cmd":"connect"}` / `{"cmd":"disconnect"}` | operator | `{}` |
@@ -82,13 +82,14 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 | `{"cmd":"wg_import","name":"office","conf":"<.conf 텍스트>","options":{"allow_default_route":false,"routes":[]}}` | operator | `{profile, connected}`. `options`는 생략 가능. 같은 이름이면 바꾸고, 연결 중이었으면 다시 연결한다. 0/0 처리는 8.2 |
 | `{"cmd":"wg_connect","name":"office"}` / `{"cmd":"wg_disconnect","name":"office"}` | operator | 연결 상태 / `{}` |
 | `{"cmd":"wg_remove","name":"office"}` | operator | `{}` (연결 중이면 끊고, 설정 파일과 비밀을 지운다) |
-| `{"cmd":"forti_list"}` 외 `forti_import`·`forti_connect`·`forti_disconnect`·`forti_remove` | viewer / operator | FortiGate 프로필(11.2) |
+| `{"cmd":"forti_list"}` 외 `forti_import`·`forti_connect`·`forti_disconnect`·`forti_remove`·`forti_set_auto` | viewer / operator | FortiGate 프로필(11.2) |
 | `{"cmd":"ac_list"}` | viewer | `items[]`: `profile`(이름, 순서, 게이트웨이, 그룹, 아이디, 인증서 지문, `routes`, `dns_domains`, `has_password`. **비밀 없음**), `connected`, `status`(12.5) |
 | `{"cmd":"ac_import","name":"office","profile":{"server":"https://vpn.example.com","group":"Staff","username":"alice","password":"…","server_cert_sha256":"…","routes":[],"dns_domains":[]}}` | operator | `{profile, connected, reconnect_needed}`. `password`를 빼면 저장된 비밀번호를 그대로 둔다. 연결 중이면 새 설정은 다음 연결부터 |
 | `{"cmd":"ac_connect","name":"office","otp":"123456"}` | operator | 연결 상태(12.5). `otp`는 2단계 인증 때만, 저장하지 않는다. 로그인·터널이 끝날 때까지(최대 60초) 기다린다 |
 | `{"cmd":"ac_disconnect","name":"office"}` / `{"cmd":"ac_remove","name":"office"}` | operator | `{}` (`ac_remove`는 연결 중이면 끊고 프로필과 비밀번호를 지운다) |
-| `{"cmd":"axgate","op":"list"\|"status",…}` / `{"cmd":"axgate","op":"import"\|"connect"\|"disconnect"\|"remove",…}` | viewer / operator | AXGate SSL VPN(13장) |
-| `{"cmd":"remote_host","op":"status"}` / `{"cmd":"remote_host","op":"enable","owner":"me"}` / `{"cmd":"remote_host","op":"disable"}` | viewer / admin | 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(Windows만). agent 옆 `term-cli.exe service install --owner <owner> --port 22`/`service uninstall`을 실행하고 `{state, port}`를 준다. `state`는 `running`/`stopped`/`not_installed`, Windows가 아니면 `unsupported`(켜기·끄기는 오류). 앱은 `owner`로 자기 Windows 사용자 이름을 보낸다 |
+| `{"cmd":"ac_set_auto","name":"office","enabled":true}` | operator | `{}`. 서비스가 시작될 때 자동 연결(11.5) |
+| `{"cmd":"axgate","op":"list"\|"status",…}` / `{"cmd":"axgate","op":"import"\|"connect"\|"disconnect"\|"remove"\|"set_auto",…}` | viewer / operator | AXGate SSL VPN(13장) |
+| `{"cmd":"remote_host","op":"status"}` / `{"cmd":"remote_host","op":"enable","owner":"PC\\me","port":2222,"password":"…","windows_password":false}` / `{"cmd":"remote_host","op":"disable"}` | viewer / admin | 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(Windows만). agent 옆 `term-cli.exe service install --owner <owner> --port <port>`/`service uninstall`을 실행하고 `{state, port, owner, has_password}`를 준다. `state`는 `running`/`stopped`/`not_installed`, Windows가 아니면 `unsupported`(켜기·끄기는 오류). 꺼져 있을 때 `port`는 권하는 빈 포트(22, 2222, 2223, 2224 순)다. 켜져 있을 때 `enable`은 설정을 바꾼다(열린 원격 세션은 끊긴다). `owner`는 이 PC에 있는 Windows 사용자 계정 하나. `port`를 빼면 앞서 정한 값(처음이면 22), 다른 프로그램이 쓰는 포트면 아무것도 바꾸지 않고 오류. `password`는 원격 접속 전용 비밀번호(8자 이상)로 term-cli의 표준 입력으로만 넘기고 해시만 저장된다. 빼면 앞서 정한 것을 그대로 두고, `windows_password: true`면 지우고 Windows 비밀번호로 로그인한다. 전용 비밀번호가 있는데 계정을 바꾸면 새 비밀번호를 함께 정해야 한다 |
 
 응답: `{"ok":true,"data":…}` 또는 `{"ok":false,"error":"…"}`.
 
@@ -241,7 +242,7 @@ sudo launchctl bootout system/com.konnacoffe.sumunjang.agent           # 해제
   그리고 **이 기기가 먼저 연 흐름의 응답**일 때만 들인다(연결 추적 120초). 상대가 이 기기로 새 연결을 열 수는 없다. 인증된 패킷을 받은 주소로 엔드포인트를 옮긴다(로밍).
   엔드포인트 이름은 연결할 때 한 번 푼다(IPv4 우선). IPv6 엔드포인트가 있으면 IPv6 소켓을 따로 연다.
 - 보관: 비밀이 아닌 것은 `state_dir/wireguard/<이름>.json`, 비밀키·PSK는 3장의 비밀 저장소. `.conf` 원문은 저장하지 않는다. 이름은 `[a-z0-9][a-z0-9_-]{0,31}`.
-- 앱 `네트워크` 화면(14장)이 목록·연결·끊기·지우기를 한다. 프로필을 만드는 양식은 아직 없고 IPC·CLI로 넣는다. `.conf` 가져오기 양식은 아직 없다.
+- 앱 `네트워크` 화면(14장)에서도 프로필을 만들고 연결한다. `.conf` 가져오기 양식은 아직 없다.
 
 ## 9. Linux 출구 노드
 
@@ -329,6 +330,7 @@ sudo mesh-agent ctl disconnect             # 테이블·경로·DNS가 사라지
 | `{"cmd":"forti_import","name":"office","settings":{"host":"vpn.example.com","port":443,"username":"alice","realm":"","server_cert_sha256":null,"options":{"use_gateway_routes":true,"routes":[],"dns_domains":[],"dns_servers":[]},"keepalive_secs":null},"password":"…"}` | operator | `{profile, connected, reconnect_needed}`. 같은 이름이면 바꾸고 순서는 지킨다. `password`는 처음에만 필수(다시 가져올 때 생략하면 저장된 것을 쓴다). 연결 중이면 다음 연결부터 적용 |
 | `{"cmd":"forti_connect","name":"office","otp":"123456"}` | operator | 연결 상태(`forti_list`의 `status`). `otp`는 게이트웨이가 요구할 때만, 저장하지 않는다. 로그인·PPP가 끝나야 답한다(최대 수십 초) |
 | `{"cmd":"forti_disconnect","name":"office"}` / `{"cmd":"forti_remove","name":"office"}` | operator | `{}` (`remove`는 연결 중이면 끊고 프로필·비밀번호를 지운다) |
+| `{"cmd":"forti_set_auto","name":"office","enabled":true}` | operator | `{}`. 서비스가 시작될 때 자동 연결(11.5) |
 
 - `settings.host`는 이름이나 IP만(스킴·경로·포트 없이), 이름은 8.2와 같은 규칙(`[a-z0-9][a-z0-9_-]{0,31}`). `options.routes`에 `/0`·`/1`은 넣을 수 없다.
 - 보관: `state_dir/fortinet/<이름>.json`(비밀 없음) + 비밀번호는 3장의 비밀 저장소 `forti.<이름>.password`.
@@ -344,7 +346,7 @@ sudo mesh-agent ctl whereis 10.10.1.1                    # destination = {"kind"
 sudo mesh-agent ctl forti disconnect office
 ```
 
-비밀번호는 명령줄 인자로 받지 않는다(`--password`는 오류). 앱 `네트워크` 화면(14장)이 목록·연결·끊기·지우기를 한다. 프로필을 만드는 양식은 아직 없고 IPC·CLI로 넣는다.
+비밀번호는 명령줄 인자로 받지 않는다(`--password`는 오류). 앱 `네트워크` 화면(14장)에서도 프로필을 만들고 연결한다.
 
 ### 11.3 시험
 
@@ -366,6 +368,17 @@ sudo mesh-agent ctl forti disconnect office
 - 실제 장비 확인이 남은 항목: 로그인(realm 포함)과 쿠키, 2단계 토큰, `fortisslvpn_xml`의 DNS·split 경로 형식(`dns-suffix`, `negate`), LCP·IPCP 협상과 MRU, LCP Echo 간격과 유휴 시간 초과, 쿠키로 터널만 다시 열기,
   로그아웃, OS 신뢰 저장소 검증(사내 CA)과 지문 고정, macOS utun·Windows Wintun에서의 실제 패킷 경로와 split DNS.
 - AnyConnect 호환 엔진의 남은 일은 12.7.
+
+### 11.5 자동 연결 (FortiGate·AnyConnect·AXGate)
+
+프로필의 `auto_connect`(기본 꺼짐)를 켜면 서비스가 시작될 때 저장된 비밀번호로 연결한다(`agent/vpn_auto.rs`). CLI: `forti auto office on`, `ac auto …`, `axgate auto …`.
+- 게이트웨이에 닿지 않으면 닿을 때까지 `retry_base_ms`~`retry_max_ms`로 늘려 가며 다시 시도한다. 닿은 뒤의 일시 오류는 로그인을 5번까지만 시도한다.
+- 로그인 거절·2단계 인증 요구·인증서 불일치·저장된 비밀번호 없음은 **다시 시도하지 않는다**(계정 잠김 방지). 2단계 인증이 필요한 게이트웨이는 자동으로 연결할 수 없다.
+- 붙기 전에는 목록의 `connected`가 `false`이고 `status`가 `{phase: "connecting"|"failed", last_error}`다. 사용자가 연결·끊기·지우기·끄기를 하면 시도를 멈춘다. 끊어도 `auto_connect`는 남아 다음 서비스 시작 때 다시 연결한다.
+- AXGate는 엔진이 스스로 다시 붙으므로 켜져 있고 `reconnect_count`가 0이면 30초마다 계속 다시 붙는다(거절된 로그인은 멈춘다).
+- 다시 가져와도(비밀번호 바꾸기·설정 편집) 값이 남는다. 기기마다 다른 값이라 서버와 맞추지 않는다(17장).
+
+시험: `cargo test -p mesh-agent --test vpn_auto_flow`.
 
 ## 12. AnyConnect 호환 엔진
 
@@ -473,7 +486,7 @@ mesh-agent ctl ac remove office                     # 프로필·비밀번호 �
 - 엔진이 멈추지 않고 `failed`인 동안은 그 대역이 막힌다(의도: 새지 않게). 앱에서 보여 주고 끊게 하는 화면이 필요하다.
 - 게이트웨이 주소는 이 엔진의 규칙에서만 뺀다. sumunjang mesh 출구 규칙이나 다른 사용자 엔진이 그 주소를 덮으면 고리가 생길 수 있다(경로 바인딩 기반 조정은 남은 일).
 - TCP 쓰기 중에는 읽지 않는다(한 연결에서 읽기·쓰기를 번갈아 한다). 게이트웨이가 오래 읽지 않으면 DPD로 끊긴다.
-- 앱 `네트워크` 화면(14장)이 목록·연결·끊기·지우기를 한다. 프로필을 만드는 양식은 아직 없고 IPC·CLI로 넣는다. 인증 코드(OTP)는 연결할 때 대화상자로 받는다.
+- 앱 `네트워크` 화면(14장)에서도 프로필을 만들고 연결한다. 인증 코드(OTP)는 연결할 때 대화상자로 받는다.
 - **실제 장비 확인이 남은 항목**: Cisco ASA/FTD와 ocserv에 대한 로그인 양식(그룹 선택, 2단계 RADIUS/OTP 양식 이름, 오류 문구), `session-token`/`webvpn` 쿠키 동작,
   분할 경로·DNS 머리말 실제 값, DPD·keepalive 간격과 세션 재사용(쿠키로 터널 다시 열기) 허용 여부, 끊기 프레임 형식, 실제 utun/Wintun에서의 출발지 주소 선택과 SNAT.
 ## 13. AXGate SSL VPN 엔진
@@ -562,7 +575,7 @@ mesh-agent ctl whereis 10.88.3.3                   # {"kind":"engine","engine":"
 mesh-agent ctl axgate disconnect office
 ```
 
-앱 `네트워크` 화면(14장)이 목록·연결·끊기·지우기를 한다. 프로필을 만드는 양식은 아직 없고 IPC·CLI로 넣는다.
+앱 `네트워크` 화면(14장)에서도 프로필을 만들고 연결한다.
 
 ### 13.6 미검증 프로토콜 부분
 
@@ -608,9 +621,11 @@ mesh-agent ctl axgate disconnect office
 - **규칙표**: agent `routes`의 `rules`. 회사 규칙(잠김)이 앞에 온다. 어댑터가 없으면 비어 있다.
 - **이 주소는 어디로 가나요?**: agent `whereis`.
 - 앱은 Tauri 명령 `vpn_call`로 IPC 요청을 그대로 넘긴다. 단 `status`·`connect`·`disconnect`·`login`·`logout`(메시 자체 제어)은 거절한다(`commands.rs`의 `vpn_request_allowed`).
-- **Tailscale 추가**: 이름(기본 `tailscale`)과 tailnet 기기 이름(비우면 이 기기 이름)만 받아 `tailscale add` 후 바로 연결한다.
+- **자동 연결**: FortiGate·AnyConnect·AXGate 항목의 스위치(11.5).
+- **Tailscale·Headscale 추가**: 이름(기본 `tailscale`), tailnet 기기 이름(비우면 이 기기 이름), 선택으로 제어 서버 주소(Headscale)와 사전 인증 키를 받아
+  `tailscale add` 후 바로 연결한다. 키를 넣으면 로그인 창을 열지 않는다. 로그인을 기다리는 항목에서도 **인증 키로 등록**할 수 있다.
   로그인이 필요하면 항목에 "로그인 필요"와 **로그인 열기**를 보이고, 링크가 나오는 대로 한 번 브라우저로 연다. 링크는 화면이 넘기지 않고
-  앱 명령 `ts_open_login`이 agent 상태에서 직접 읽어 https 주소만 연다.
+  앱 명령 `ts_open_login`이 agent 상태에서 직접 읽어 https 주소와, 프로필의 제어 서버와 같은 곳의 http 주소만 연다.
 - **내 라우팅 규칙**: 대역(CIDR)과 보낼 곳(직접 또는 이 기기의 VPN 프로필)을 추가·수정·삭제한다. 보낼 VPN이 연결돼 있지 않으면 "쓰지 않음"으로 보인다.
   agent `user_routes`(16장). 같은 계정의 다른 기기와 맞춘다(17장).
 - **다른 기기에서 쓰는 프로필**: 서버에는 있고 이 기기에는 없는 FortiGate·AnyConnect·AXGate 프로필. **가져오기**는 비밀번호(AXGate는 VPN Key도)를
@@ -628,7 +643,10 @@ mesh-agent ctl axgate disconnect office
 - 기본 거부: tailnet 쪽이 먼저 여는 연결은 버리고 이 기기가 연 흐름의 응답만 들인다. OS가 다른 어댑터 주소를 출발지로 고르면 tailnet 주소로
   바꾼다(SNAT, `engine_mesh::snat`).
 - 로그인: 처음에는 상태에 `auth_url`이 나온다(앱이 연다). 노드 키는 `<state_dir>/tailscale/<이름>.node/`(0700, root/SYSTEM)에 남아 그 뒤로는
-  로그인 없이 붙는다. 인증 키 같은 비밀을 agent가 받지 않는다.
+  로그인 없이 붙는다. 대신 `connect`에 사전 인증 키(`auth_key`)를 넘기면 로그인 창 없이 등록한다.
+  키는 보조 프로그램의 표준 입력 첫 틀(`--auth-key-stdin`)로 한 번만 가고, 저장·기록하지 않으며 명령줄·환경 변수에도 남지 않는다.
+- Headscale: `control_url`에 제어 서버 주소를 넣는다. 관리자가 만든 키(`headscale preauthkeys create`)로 등록하거나, OIDC를 쓰는 서버면 로그인 링크로 등록한다.
+  OIDC가 없으면 링크는 관리자가 서버에서 실행할 등록 명령을 보여 준다. 노드 키는 등록한 서버의 것이라 `control_url`을 바꾸면 노드 상태를 지우고 새로 등록한다.
 - 자동 연결: 연결하면 프로필의 `auto_connect`가 켜져 서비스가 다시 시작될 때 다시 연결한다. 사용자가 끊으면 꺼진다.
 - 보조 프로그램이 끝나면 대역을 빼고 1초부터 30초까지 늘려 가며 다시 띄운다(`restarts`).
 - 위치: agent 실행 파일 옆(`/Library/Sumunjang/sumunjang-tailscale`, `C:\Program Files\Sumunjang\sumunjang-tailscale.exe`). 설정 `tailscale_helper`로 바꿀 수 있다.
@@ -640,11 +658,11 @@ IPC(`{"cmd":"tailscale","op":…}`)와 CLI(`mesh-agent ctl tailscale …`):
 |---|---|---|
 | `list` | viewer | 프로필과 상태(`phase`: starting·needs_login·connecting·running·restarting·stopped, `auth_url`, `self_name`, `addresses`, `routes`, `peers`, 카운터) |
 | `add` | operator | `name`, 선택 `hostname`·`control_url`·`accept_routes`. 같은 이름이면 바꾸고, 연결 중이면 다시 연결 |
-| `connect`·`disconnect` | operator | 연결·끊기 |
+| `connect`·`disconnect` | operator | 연결·끊기. `connect`는 선택 `auth_key`(CLI: `connect <이름> --auth-key-stdin`). 이미 등록돼 있으면 키를 쓰지 않는다 |
 | `login`·`logout` | operator | 로그인 링크 새로 받기, tailnet에서 로그아웃 |
 | `remove` | operator | 끊고 프로필과 노드 상태 폴더를 지운다 |
 
-시험: `cargo test -p engine-tailscale`(가짜 보조 프로그램), `cargo test -p mesh-agent --test tailscale_flow`.
+시험: `cargo test -p engine-tailscale`(가짜 보조 프로그램), 보조 프로그램 폴더에서 `go test .`(시험용 제어 서버에 키로 등록), `cargo test -p mesh-agent --test tailscale_flow`.
 실제 Tailscale SaaS tailnet으로 확인했다: 로그인 링크 → 연결 → 서브넷 라우터 뒤 여러 대역으로 TCP 연결.
 
 ## 16. 내 라우팅 규칙 (`user_routes`)

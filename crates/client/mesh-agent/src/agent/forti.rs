@@ -2,14 +2,16 @@
 //!
 //! 로그인과 PPP 협상(수 초)은 런타임 잠금 밖에서 하고, 성공한 뒤에만 어댑터에 붙인다.
 
+use super::vpn_auto::Gate;
 use super::Agent;
+use crate::fortinet::store::engine_id;
 use crate::fortinet::{FortiSettings, FortiStore, FortiVpn};
 use crate::ipc::Request;
 use engine_fortinet::FortiEngine;
 use std::sync::Arc;
 
 impl Agent {
-    fn forti_store(&self) -> Arc<FortiStore> {
+    pub(super) fn forti_store(&self) -> Arc<FortiStore> {
         Arc::new(FortiStore::new(&self.cfg.state_dir, self.secrets.clone()))
     }
 
@@ -21,6 +23,14 @@ impl Agent {
             Request::FortiConnect { name, otp } => self.forti_connect(&name, otp.map(|o| o.0)).await,
             Request::FortiDisconnect { name } => self.forti_disconnect(&name).await.map(|_| serde_json::json!({})),
             Request::FortiRemove { name } => self.forti_remove(&name).await.map(|_| serde_json::json!({})),
+            Request::FortiSetAuto { name, enabled } => {
+                let (store, n) = (self.forti_store(), name.clone());
+                tokio::task::spawn_blocking(move || store.set_auto(&n, enabled)).await??;
+                if !enabled {
+                    self.auto_cancel(&engine_id(&name));
+                }
+                Ok(serde_json::json!({}))
+            }
             _ => anyhow::bail!("FortiGate 요청이 아닙니다"),
         }
     }
@@ -34,7 +44,11 @@ impl Agent {
             .into_iter()
             .map(|p| {
                 let running = rt.forti.get(&p.name);
-                serde_json::json!({ "profile": p, "connected": running.is_some(), "status": running.map(|e| e.0.status()) })
+                let status = match running {
+                    Some(e) => serde_json::to_value(e.0.status()).ok(),
+                    None => self.auto_status(&p.engine_id()),
+                };
+                serde_json::json!({ "profile": p, "connected": running.is_some(), "status": status })
             })
             .collect();
         Ok(serde_json::json!({ "items": items }))
@@ -51,6 +65,12 @@ impl Agent {
 
     /// 로그인 → 설정 → 터널 → PPP. 성공하면 어댑터에 붙이고 상태를 돌려준다.
     pub async fn forti_connect(&self, name: &str, otp: Option<String>) -> anyhow::Result<serde_json::Value> {
+        self.auto_cancel(&engine_id(name));
+        self.forti_connect_gated(name, otp, None).await
+    }
+
+    /// `gate`는 자동 연결일 때만 있다. 로그인하는 사이에 취소됐으면 붙이지 않고 닫는다.
+    pub(super) async fn forti_connect_gated(&self, name: &str, otp: Option<String>, gate: Option<&Gate>) -> anyhow::Result<serde_json::Value> {
         if let Some(e) = self.rt.lock().await.forti.get(name) {
             return Ok(serde_json::to_value(e.0.status())?);
         }
@@ -60,6 +80,11 @@ impl Agent {
         let id = params.id.clone();
         let est = FortiEngine::connect(params).await?;
         let mut rt = self.rt.lock().await;
+        if gate.is_some_and(Gate::is_cancelled) {
+            drop(rt);
+            est.abort().await;
+            anyhow::bail!("자동 연결을 취소했습니다");
+        }
         if let Some(e) = rt.forti.get(name) {
             // 그 사이 다른 요청이 먼저 연결했다.
             let st = serde_json::to_value(e.0.status())?;
@@ -87,8 +112,14 @@ impl Agent {
     }
 
     pub async fn forti_disconnect(&self, name: &str) -> anyhow::Result<()> {
+        let pending = self.auto_cancel(&engine_id(name));
         let mut rt = self.rt.lock().await;
-        let Some(engine) = rt.forti.remove(name) else { anyhow::bail!("연결되지 않은 FortiGate 프로필입니다: {name}") };
+        let Some(engine) = rt.forti.remove(name) else {
+            if pending {
+                return Ok(());
+            }
+            anyhow::bail!("연결되지 않은 FortiGate 프로필입니다: {name}")
+        };
         let id = engine.0.id().to_string();
         self.remove_engine(&mut rt, &id).await;
         let _ = tokio::task::spawn_blocking(move || engine.0.stop()).await;
@@ -98,6 +129,7 @@ impl Agent {
 
     /// 프로필과 비밀번호를 지운다(연결 중이면 먼저 끊는다).
     pub async fn forti_remove(&self, name: &str) -> anyhow::Result<()> {
+        self.auto_cancel(&engine_id(name));
         if self.rt.lock().await.forti.contains_key(name) {
             self.forti_disconnect(name).await?;
         }

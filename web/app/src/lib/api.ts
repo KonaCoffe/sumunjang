@@ -1,6 +1,6 @@
 // sumunjang-app(Rust) 명령 호출. 이름과 인자는 apps/sumunjang-app/src/commands.rs와 같다(인자는 Tauri 규칙대로 camelCase).
 // 개발 모드(`vite --mode mock`)이고 Tauri 밖(일반 브라우저)이면 가짜 백엔드(mock.ts)를 쓴다. 제품 빌드에는 mock이 들어가지 않는다.
-import type { AppInfo, ConnCreds, FileEntry, FsProgress, Node, Opened, PrefsKind, ProtocolInfo, RdpInput, RemoteHostStatus, ServiceAction, SessionEvent, Settings, StatusEvent, SyncReport, TreeView } from './types';
+import type { AppInfo, ConnCreds, FileEntry, FsProgress, Node, Opened, PrefsKind, ProtocolInfo, RdpInput, RemoteHostSet, RemoteHostStatus, ServiceAction, SessionEvent, Settings, StatusEvent, SyncReport, TreeView } from './types';
 import type { ProbedCert } from './vpn';
 
 /** Tauri Channel과 모의 channel이 함께 맞추는 모양. */
@@ -60,7 +60,8 @@ export const api = {
   autostartSet: (enabled: boolean) => call<boolean>('autostart_set', { enabled }),
   /** 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(Windows만). 켜고 끄는 것은 관리자 계정만. */
   remoteHostGet: () => call<RemoteHostStatus>('remote_host_get'),
-  remoteHostSet: (enabled: boolean) => call<RemoteHostStatus>('remote_host_set', { enabled }),
+  /** 켜져 있을 때 다시 켜면 설정을 바꾼다. 전용 비밀번호는 저장하지 않고 agent로만 넘긴다. */
+  remoteHostSet: (enabled: boolean, set?: RemoteHostSet) => call<RemoteHostStatus>('remote_host_set', { enabled, ...set }),
   ssoLogin: () => call<string>('sso_login'),
   ssoCancel: () => call<void>('sso_cancel'),
   registerDevice: (name: string) => call<unknown>('register_device', { name }),

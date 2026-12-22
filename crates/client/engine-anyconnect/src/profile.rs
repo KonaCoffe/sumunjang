@@ -39,6 +39,9 @@ pub struct AcProfile {
     pub dns_domains: Vec<String>,
     #[serde(default)]
     pub has_password: bool,
+    /// 서비스가 시작될 때 저장된 비밀번호로 연결한다. [`AcStore::set_auto`]로만 바뀐다.
+    #[serde(default)]
+    pub auto_connect: bool,
 }
 
 impl AcProfile {
@@ -183,15 +186,26 @@ impl AcStore {
             routes: req.routes.iter().map(|p| p.trunc()).collect(),
             dns_domains,
             has_password,
+            auto_connect: existing.is_some_and(|p| p.auto_connect),
         };
         if let Some(pw) = &req.password {
             self.vault.set(&password_key(name), pw.as_bytes()).map_err(|e| AcError::Config(format!("비밀번호를 금고에 넣지 못했습니다: {e}")))?;
         }
-        std::fs::create_dir_all(&self.dir).map_err(store_err)?;
-        let tmp = self.dir.join(format!(".{name}.json.tmp"));
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&profile).map_err(store_err)?).map_err(store_err)?;
-        std::fs::rename(&tmp, self.file(name)).map_err(store_err)?;
+        self.save(&profile)?;
         Ok(profile)
+    }
+
+    fn save(&self, p: &AcProfile) -> Result<(), AcError> {
+        std::fs::create_dir_all(&self.dir).map_err(store_err)?;
+        let tmp = self.dir.join(format!(".{}.json.tmp", p.name));
+        std::fs::write(&tmp, serde_json::to_vec_pretty(p).map_err(store_err)?).map_err(store_err)?;
+        std::fs::rename(&tmp, self.file(&p.name)).map_err(store_err)
+    }
+
+    pub fn set_auto(&self, name: &str, on: bool) -> Result<(), AcError> {
+        let mut p = self.get(name)?;
+        p.auto_connect = on;
+        self.save(&p)
     }
 
     /// 프로필과 비밀번호를 지운다.
@@ -276,8 +290,10 @@ mod tests {
         let mut r = req();
         r.password = None;
         r.username = "bob".into();
+        s.set_auto("office", true).unwrap();
         let p = s.import("office", &r).unwrap();
         assert_eq!((p.username.as_str(), p.priority, p.has_password), ("bob", 0, true));
+        assert!(p.auto_connect && !s2.auto_connect, "다시 가져와도 자동 연결을 지킨다");
         let cfg = s.runtime_config(&p, Some(" 123456 ".into()), 1300).unwrap();
         assert_eq!(cfg.password, "s3cret!");
         assert_eq!(cfg.token.as_deref(), Some("123456"));
