@@ -205,7 +205,7 @@ Inno Setup을 Program Files 밖에 설치했으면 `$env:SUMUNJANG_ISCC`에 `ISC
 | 서버 설정 페이지 | 공개 배포판에서 `agent.json`이 없으면 작업 선택 다음에 서버 주소와 업데이트 채널(`stable`·`beta`, 직접 입력 가능)을 묻는다. `https://`·`http://` 주소를 받고(스킴을 빼면 https), 영문·숫자와 `. - : / _ ~`만 받는다. http는 평문이라 사내망 전용이다([client-agent.md](client-agent.md) 2장). `[Run]`에서 서비스를 시작하기 전에 `mesh-agent.exe configure`로 쓴다. 비워 두면 앱을 처음 켤 때 묻는다(UAC 승인) |
 | 원격 접속 포트 페이지 | 처음 설치에서 `remotehost` 작업을 고르면 포트를 묻는다(기본 22, Windows OpenSSH 서버와 겹치면 2222 등). 업데이트는 레지스트리(`HKLM\SOFTWARE\SumunjangTerm\Service`의 `Port`)에 있는 앞서 정한 포트로 다시 등록한다 |
 | 조용한 설치 인자 | `/SERVER=https://…`, `/CHANNEL=stable`, `/REMOTEPORT=22`. 페이지 대신 쓰고, 잘못된 값이면 설치를 멈춘다. `/SERVER=`는 있는 `agent.json`의 주소도 바꾼다. 예: `sumunjang-…-setup.exe /VERYSILENT /SERVER=https://mesh.example.com /TASKS="autostart,remotehost" /REMOTEPORT=2222` |
-| 업데이트 설치 | 파일을 덮기 전에 `net stop Sumunjang`·`net stop SumunjangTermSshd`, 앱 종료. 서비스 등록은 이미 있으면 실패해도 넘어가고 다시 시작한다 |
+| 업데이트 설치 | 파일을 덮기 전에 `net stop Sumunjang`·`net stop SumunjangTermSshd`, 앱 종료. 서비스가 이미 있으면 새 폴더의 exe를 가리키게 고치고 다시 시작한다. 설치 폴더는 늘 `C:\Program Files\Sumunjang`이다(`UsePreviousAppDir=no`). AppId가 같은 KonnaMesh의 `C:\Program Files\Konna`에 깔렸던 PC는 새 폴더로 옮기고 옛 폴더의 Sumunjang 파일을 지운다 |
 | 제거 | 앱 종료 → `net stop`(종료 때 경로·NRPT 정리) → `mesh-agent.exe uninstall` → 파일 삭제. 마지막에 `%ProgramData%\Sumunjang`(설정·기기 키)를 지울지 묻는다(기본 아니오, 조용한 제거면 남김) |
 
 알려진 한계

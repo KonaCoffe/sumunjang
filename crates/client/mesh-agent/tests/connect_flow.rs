@@ -261,3 +261,39 @@ async fn unreadable_secrets_are_reported() {
     assert!(err.contains("다시 로그인"), "{err}");
     assert!(!st.version.is_empty() && st.pid > 0);
 }
+
+/// 어댑터를 만들지 못해 연결을 시작하지 못하면 이유가 상태에 남고, 다음에 연결되면 지워진다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connect_failure_is_reported_in_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = AgentConfig { server_url: "https://mesh.example.com".into(), state_dir: tmp.path().to_path_buf(), listen_port: 0, ..Default::default() };
+    let platform = FakePlatform::new();
+    let (map_tx, map_rx) = mpsc::unbounded_channel();
+    let control = Arc::new(FakeControl {
+        maps: tokio::sync::Mutex::new(map_rx),
+        registered: Mutex::new(vec![]),
+        map_calls: Mutex::new(vec![]),
+        endpoints: Mutex::new(vec![]),
+    });
+    let key = [7u8; 32];
+    let secrets = Arc::new(MemorySecretStore::default());
+    let agent = Agent::new(cfg, platform.clone(), control, secrets.clone());
+
+    assert!(agent.connect().await.is_err());
+    assert_eq!(agent.status().await.last_error, None, "등록 전 오류는 남기지 않는다");
+
+    secrets.set(DEVICE_TOKEN, b"dev-tok").unwrap();
+    secrets.set(NODE_PRIVATE_KEY, &key).unwrap();
+    platform.tun_unavailable.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(agent.connect().await.is_err());
+    let st = agent.status().await;
+    assert!(st.last_error.as_deref().is_some_and(|e| e.contains("어댑터")), "{:?}", st.last_error);
+    assert!(st.last_error_at.is_some());
+
+    platform.tun_unavailable.store(false, std::sync::atomic::Ordering::Relaxed);
+    agent.connect().await.unwrap();
+    map_tx.send(Ok(netmap(1, engine_mesh::engine::public_key(&key), true))).unwrap();
+    wait_for("연결됨", || futures_like_phase(&agent) == Phase::Connected).await;
+    assert_eq!(agent.status().await.last_error, None);
+    agent.disconnect().await;
+}

@@ -596,12 +596,23 @@ impl Agent {
         }
     }
 
+    /// sumunjang mesh에 연결한다. 시작하지 못하면 이유를 상태에도 남긴다(서비스가 시작될 때의 자동 연결은 응답을 받을 앱이 없다).
+    /// 남긴 이유는 다음에 연결되어 서버 맵을 받으면 지워진다.
     pub async fn connect(self: &Arc<Self>) -> anyhow::Result<()> {
+        // 등록 전이면 남기지 않는다: 기기 정보를 읽지 못한 이유([`Agent::new`])를 덮지 않게 한다.
+        let token = self.secret_string(DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다. 먼저 login 하세요"))?;
+        let r = self.start_mesh(token).await;
+        if let Err(e) = &r {
+            self.shared.lock().unwrap().set_error(e.to_string());
+        }
+        r
+    }
+
+    async fn start_mesh(self: &Arc<Self>, token: String) -> anyhow::Result<()> {
         let mut rt = self.rt.lock().await;
         if rt.mesh.is_some() {
             return Ok(());
         }
-        let token = self.secret_string(DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다. 먼저 login 하세요"))?;
         let key = self.private_key()?.ok_or_else(|| anyhow::anyhow!("노드 키가 없습니다. 다시 login 하세요"))?;
 
         self.ensure_adapter(&mut rt).await?;

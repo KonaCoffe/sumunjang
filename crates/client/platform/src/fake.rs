@@ -30,6 +30,8 @@ pub struct FakePlatform {
     handles: Mutex<BTreeMap<String, FakeTunHandle>>,
     /// 시험에서 방화벽 미지원 OS를 흉내 낸다.
     pub firewall_unsupported: AtomicBool,
+    /// 시험에서 어댑터를 만들지 못하는 OS를 흉내 낸다.
+    pub tun_unavailable: AtomicBool,
 }
 
 impl FakePlatform {
@@ -52,6 +54,9 @@ impl FakePlatform {
 
 impl Platform for FakePlatform {
     fn create_tun(&self, req: &TunRequest) -> Result<Arc<dyn Tun>> {
+        if self.tun_unavailable.load(Ordering::Relaxed) {
+            return Err(PlatformError::Os("어댑터를 만들지 못했습니다".into()));
+        }
         let name = {
             let mut st = self.state.lock().unwrap();
             let name = format!("utun{}", 10 + st.tuns.len());

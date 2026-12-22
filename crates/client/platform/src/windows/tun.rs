@@ -9,7 +9,8 @@ use windows_sys::Win32::Foundation::{WAIT_FAILED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
 /// 어댑터 GUID를 고정해 재시작해도 같은 어댑터(같은 네트워크 프로필)를 쓰게 한다.
-const ADAPTER_GUID: u128 = 0x6b6f_6e6e_615f_6d65_7368_0000_0000_0001;
+/// 이 제품만의 값이어야 한다: 다른 프로그램(예: 예전 KonnaMesh)이 같은 GUID로 어댑터를 열고 있으면 만들지 못한다.
+const ADAPTER_GUID: u128 = 0xb604_5595_b2aa_4da3_b5e4_8127_45c5_1d04;
 
 pub struct WintunTun {
     _adapter: Arc<wintun::Adapter>,

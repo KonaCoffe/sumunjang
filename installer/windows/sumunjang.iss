@@ -44,6 +44,8 @@ AppVerName=Sumunjang {#AppVersion}
 AppPublisher=Sumunjang
 VersionInfoVersion={#AppVersion}
 DefaultDirName={commonpf64}\Sumunjang
+; 예전 제품(KonnaMesh)과 AppId가 같아, 켜 두면 그 폴더(C:\Program Files\Konna)를 물려받는다. 늘 위 폴더에 깐다.
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -109,7 +111,7 @@ Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\Sumunjang"" /inheri
 #ifdef HaveWebView2Bootstrapper
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; Flags: waituntilterminated; Check: NeedsWebView2; StatusMsg: "WebView2 런타임을 설치하는 중..."
 #endif
-; 처음 설치면 등록하고, 업데이트면 이미 있으므로 실패해도 그대로 간다(Inno는 [Run]의 종료 코드를 보지 않는다).
+; 처음 설치면 등록하고, 이미 있으면 이 폴더의 exe를 가리키게 고친다(예전 폴더에서 옮겨 오는 업데이트).
 Filename: "{app}\mesh-agent.exe"; Parameters: "install"; Flags: runhidden; StatusMsg: "Sumunjang 서비스를 등록하는 중..."
 ; 서버 주소·업데이트 채널: 마법사 페이지나 /SERVER= /CHANNEL=로 받은 값. 서비스를 시작하기 전에 쓴다.
 ; NormalizeServer·ChannelValid가 따옴표·공백 없는 값만 통과시키고, mesh-agent configure가 한 번 더 검사한다.
@@ -141,9 +143,11 @@ const
   RemoteKey = 'SOFTWARE\SumunjangTerm\Service';
   WebView2Key = 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{052744E9-6555-4648-83ED-A3932053685B}_is1';
 
 var
   FirstInstall: Boolean;
+  PreviousDir: String;
   ServerPage: TWizardPage;
   ServerEdit: TNewEdit;
   ChannelCombo: TNewComboBox;
@@ -252,6 +256,8 @@ var
   P: String;
 begin
   FirstInstall := not FileExists(ExpandConstant('{#UserAppDir}\{#AppExe}'));
+  // 설치가 끝나면 이 값이 새 폴더로 바뀌므로 먼저 읽어 둔다.
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'Inno Setup: App Path', PreviousDir) then PreviousDir := '';
   Result := True;
   ChannelValue := Trim(ExpandConstant('{param:CHANNEL|stable}'));
   if not ChannelValid(ChannelValue) then begin
@@ -390,6 +396,26 @@ begin
       Result := False;
     end;
   end;
+end;
+
+// 예전 폴더에서 옮겨 왔으면 그곳에 남은 이 제품의 파일만 지운다. 서비스는 [Run]에서 새 폴더의 exe로 바뀌었다.
+// KonnaMesh가 아직 그 폴더에 있으면 함께 쓰는 wintun.dll과 제거 프로그램은 남긴다.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Old: String;
+begin
+  if (CurStep <> ssPostInstall) or (PreviousDir = '') then Exit;
+  Old := AddBackslash(PreviousDir);
+  if CompareText(Old, AddBackslash(ExpandConstant('{app}'))) = 0 then Exit;
+  DeleteFile(Old + 'mesh-agent.exe');
+  DeleteFile(Old + 'sumunjang-tailscale.exe');
+  DeleteFile(Old + 'term-cli.exe');
+  if not FileExists(Old + 'konna-agent.exe') then begin
+    DeleteFile(Old + 'wintun.dll');
+    DeleteFile(Old + 'unins000.exe');
+    DeleteFile(Old + 'unins000.dat');
+  end;
+  RemoveDir(PreviousDir);
 end;
 
 // 제거 뒤: 설정·상태·기기 키(%ProgramData%\Sumunjang)를 지울지 묻는다. 조용한 제거면 남긴다.
