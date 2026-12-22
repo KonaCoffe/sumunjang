@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actionRequest, engineLabel, addVpnRequest, addVpnValid, canEdit, editInput, emptyAddInput, probeTarget, pendingHost, secretFields, sortItems, toItems, toRules, toUserRoutes, tsAddRequest, userPrefixOk,
   userRouteClaim, userRoutePut, userRouteRemove, validProfileName, viaOptions,
-  isMissingSecret, takesSecret,
+  autoRequest, isMissingSecret, takesSecret, tsConnectRequest, validControlUrl,
 } from './vpn';
 
 describe('VPN 목록 합치기', () => {
@@ -190,5 +190,32 @@ describe('비밀번호 다시 넣기', () => {
   });
   it('비밀번호를 넣는 엔진', () => {
     expect(['forti', 'ac', 'axgate', 'wg', 'ts'].filter((e) => takesSecret(e as never))).toEqual(['forti', 'ac', 'axgate']);
+  });
+});
+
+describe('자동 연결과 Headscale', () => {
+  it('자동 연결 요청과 상태', () => {
+    expect(autoRequest('forti', 'o', true)).toEqual({ cmd: 'forti_set_auto', name: 'o', enabled: true });
+    expect(autoRequest('ac', 'o', false)).toEqual({ cmd: 'ac_set_auto', name: 'o', enabled: false });
+    expect(autoRequest('axgate', 'o', true)).toEqual({ cmd: 'axgate', op: 'set_auto', name: 'o', enabled: true });
+    const [i] = toItems('forti', { items: [{ profile: { name: 'o', host: 'h', username: 'u', auto_connect: true }, connected: false, status: { phase: 'connecting', last_error: '닿지 않습니다' } }] });
+    expect(i).toMatchObject({ autoConnect: true, state: 'connecting', error: '닿지 않습니다' });
+    expect(addVpnRequest(editInput(i), i.raw).settings).not.toHaveProperty('auto_connect');
+  });
+
+  it('제어 서버와 인증 키', () => {
+    expect(tsAddRequest('hs', '', ' https://hs.example.com ')).toEqual({ cmd: 'tailscale', op: 'add', name: 'hs', control_url: 'https://hs.example.com' });
+    expect(tsConnectRequest('hs', ' k ')).toEqual({ cmd: 'tailscale', op: 'connect', name: 'hs', auth_key: 'k' });
+    expect(tsConnectRequest('hs', '')).toEqual({ cmd: 'tailscale', op: 'connect', name: 'hs' });
+    expect(['', 'https://hs.example.com', 'http://10.0.0.5:8080/'].every(validControlUrl)).toBe(true);
+    expect(['hs.example.com', 'https://a b', 'https://u:p@hs', 'ftp://hs', 'https://hs/x'].some(validControlUrl)).toBe(false);
+  });
+
+  it('로그인 링크는 https이거나 정한 제어 서버의 것만', () => {
+    const item = (auth_url: string, control_url?: string) =>
+      toItems('ts', { items: [{ profile: { name: 'hs', hostname: 'pc', control_url }, connected: true, status: { phase: 'needs_login', auth_url } }] })[0];
+    expect(item('http://hs.lan:8080/register/x', 'http://hs.lan:8080')).toMatchObject({ loginReady: true, host: 'pc · hs.lan:8080' });
+    expect(item('http://evil/a', 'http://hs.lan:8080').loginReady).toBe(false);
+    expect(item('http://hs.lan:8080/register/x').loginReady).toBe(false);
   });
 });

@@ -28,6 +28,8 @@ export interface VpnItem {
   error: string | null;
   warnings: string[];
   priority: number;
+  /** 서비스가 시작될 때 자동으로 연결한다(SSL VPN). */
+  autoConnect: boolean;
   /** Tailscale 로그인 링크가 나와 있다(링크 자체는 앱이 agent에서 직접 읽어 연다). */
   loginReady: boolean;
   /** Tailscale tailnet 기기(이름·온라인). */
@@ -48,6 +50,21 @@ function stateOf(connected: boolean, phase: string): VpnState {
 
 function strs(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+const parseUrl = (u: unknown): URL | null => {
+  try {
+    return typeof u === 'string' ? new URL(u) : null;
+  } catch {
+    return null;
+  }
+};
+const hostOf = (u: string) => parseUrl(u)?.host ?? u;
+
+/** 열어도 되는 로그인 링크: https이거나, 프로필에 정한 제어 서버(Headscale)와 같은 곳의 http(앱 `ts_login_url`과 같다). */
+function loginUrlOk(url: unknown, control: unknown): boolean {
+  const a = parseUrl(url);
+  return a?.protocol === 'https:' || (a?.protocol === 'http:' && a.origin === parseUrl(control)?.origin);
 }
 
 /** 엔진의 `*_list` 응답(`{items:[{profile, connected, status}]}`)을 화면 항목으로 바꾼다. */
@@ -82,7 +99,7 @@ export function toItems(engine: VpnEngine, data: unknown): VpnItem[] {
         routes = strs(p.routes);
         break;
       case 'ts':
-        host = String(s.self_name || p.hostname || '');
+        host = [s.self_name || p.hostname, p.control_url && hostOf(p.control_url)].filter(Boolean).join(' · ');
         gatewayRoutes = p.accept_routes !== false;
         break;
     }
@@ -97,7 +114,8 @@ export function toItems(engine: VpnEngine, data: unknown): VpnItem[] {
       error: (s.last_error as string) || null,
       warnings: strs(s.warnings ?? s.plan?.warnings ?? p.warnings),
       priority: Number(p.priority ?? 0),
-      loginReady: typeof s.auth_url === 'string' && s.auth_url.startsWith('https://'),
+      autoConnect: !!p.auto_connect,
+      loginReady: loginUrlOk(s.auth_url, p.control_url),
       peers: Array.isArray(s.peers) ? s.peers.map((x: Raw) => ({ name: String(x?.name ?? ''), online: !!x?.online })) : [],
       raw: p,
     };
@@ -129,10 +147,28 @@ export function actionRequest(engine: VpnEngine, name: string, action: VpnAction
   return req;
 }
 
-/** Tailscale 프로필 만들기. 기기 이름을 비우면 agent가 이 기기 이름을 쓴다. */
-export function tsAddRequest(name: string, hostname?: string): Raw {
+/** 자동 연결을 켤 수 있는 엔진(Tailscale은 연결해 두면 늘 다시 붙는다). */
+export const canAuto = (e: VpnEngine) => e === 'forti' || e === 'ac' || e === 'axgate';
+
+/** 서비스가 시작될 때 자동으로 연결할지. */
+export const autoRequest = (engine: VpnEngine, name: string, enabled: boolean): Raw =>
+  engine === 'axgate' ? { cmd: 'axgate', op: 'set_auto', name, enabled } : { cmd: `${engine}_set_auto`, name, enabled };
+
+/** Tailscale 연결. 사전 인증 키는 등록할 때 한 번만 쓰고 저장되지 않는다. */
+export function tsConnectRequest(name: string, authKey?: string): Raw {
+  const req = actionRequest('ts', name, 'connect');
+  if (authKey?.trim()) req.auth_key = authKey.trim();
+  return req;
+}
+
+/** 제어 서버 주소: 경로·계정 없이 http(s)만. 비우면 Tailscale. */
+export const validControlUrl = (u: string) => u.trim() === '' || /^https?:\/\/[^\s/@?#]+\/?$/.test(u.trim());
+
+/** Tailscale 프로필 만들기. 기기 이름을 비우면 agent가 이 기기 이름을, 제어 서버를 비우면 Tailscale을 쓴다. */
+export function tsAddRequest(name: string, hostname?: string, controlUrl?: string): Raw {
   const req: Raw = { cmd: 'tailscale', op: 'add', name };
   if (hostname?.trim()) req.hostname = hostname.trim();
+  if (controlUrl?.trim()) req.control_url = controlUrl.trim();
   return req;
 }
 
@@ -146,6 +182,9 @@ export interface AddVpnInput {
   name: string;
   /** Tailscale: tailnet에 보일 기기 이름. */
   hostname: string;
+  /** Tailscale: 자체 제어 서버(Headscale) 주소와 사전 인증 키. */
+  controlUrl: string;
+  authKey: string;
   /** FortiGate·AXGate: 게이트웨이 이름 또는 IP. */
   host: string;
   port: string;
@@ -169,7 +208,7 @@ export interface AddVpnInput {
 }
 
 export const emptyAddInput = (engine: AddEngine = 'forti'): AddVpnInput => ({
-  engine, name: '', hostname: '', host: '', port: '', username: '', password: '', realm: '', server: '', group: '', vpnKey: '',
+  engine, name: '', hostname: '', controlUrl: '', authKey: '', host: '', port: '', username: '', password: '', realm: '', server: '', group: '', vpnKey: '',
   setupUrl: '', certSha256: '', routes: '', dnsDomains: '', conf: '', allowDefaultRoute: false,
 });
 
@@ -262,7 +301,7 @@ export function addVpnValid(i: AddVpnInput, editing = false): boolean {
   const secret = (v: string) => editing || !!v;
   switch (i.engine) {
     case 'ts':
-      return true;
+      return validControlUrl(i.controlUrl);
     case 'forti':
       return common && validHost(i.host) && validOptPort(i.port) && !!i.username.trim() && secret(i.password);
     case 'ac':
@@ -296,9 +335,9 @@ export function addVpnRequest(i: AddVpnInput, base?: Raw): Raw {
   const pin = i.certSha256.trim();
   switch (i.engine) {
     case 'ts':
-      return tsAddRequest(name, i.hostname);
+      return tsAddRequest(name, i.hostname, i.controlUrl);
     case 'forti': {
-      const settings = strip(base, ['name', 'priority', 'has_password']);
+      const settings = strip(base, ['name', 'priority', 'has_password', 'auto_connect']);
       Object.assign(settings, { host: i.host.trim(), port: i.port.trim() ? Number(i.port) : 443, username: i.username.trim(), realm: i.realm.trim() });
       setOrDrop(settings, 'server_cert_sha256', pin);
       settings.options = { use_gateway_routes: true, dns_servers: [], ...(base?.options ?? {}), routes, dns_domains: dns };
@@ -307,7 +346,7 @@ export function addVpnRequest(i: AddVpnInput, base?: Raw): Raw {
       return req;
     }
     case 'ac': {
-      const profile = strip(base, ['name', 'priority', 'has_password']);
+      const profile = strip(base, ['name', 'priority', 'has_password', 'auto_connect']);
       Object.assign(profile, { server: i.server.trim(), username: i.username.trim(), routes, dns_domains: dns });
       setOrDrop(profile, 'group', i.group.trim());
       setOrDrop(profile, 'server_cert_sha256', pin);
@@ -315,7 +354,7 @@ export function addVpnRequest(i: AddVpnInput, base?: Raw): Raw {
       return { cmd: 'ac_import', name, profile };
     }
     case 'axgate': {
-      const profile = strip(base, ['priority', 'has_password']);
+      const profile = strip(base, ['priority', 'has_password', 'auto_connect']);
       Object.assign(profile, { name, host: i.host.trim(), port: Number(i.port), username: i.username.trim(), tls_tunnel: base?.tls_tunnel ?? true, routes, dns_domains: dns });
       setOrDrop(profile, 'setup_url', i.setupUrl.trim());
       setOrDrop(profile, 'server_cert_sha256', pin);

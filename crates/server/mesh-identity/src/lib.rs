@@ -1029,12 +1029,25 @@ mod console_tools_tests;
 mod identity_api_tests {
     use super::*;
 
-    #[tokio::test]
-    async fn verify_access_token_accepts_access_rejects_id() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let dir = std::env::temp_dir().join(format!("mesh-identity-api-{}", std::process::id()));
+    /// 임시 폴더에서 `f`를 돌리고 폴더를 지운다. `Identity`의 주기 작업은 런타임이 끝날 때까지 DB를 열어 두고,
+    /// Windows는 열려 있는 파일을 지우지 못하므로 런타임을 먼저 닫는다.
+    fn with_dir<F: std::future::Future<Output = ()>>(name: &str, f: impl FnOnce(std::path::PathBuf) -> F) {
+        let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(f(dir.clone()));
+        drop(rt);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn verify_access_token_accepts_access_rejects_id() {
+        with_dir("mesh-identity-api", verify_access_token_accepts_access_rejects_id_in);
+    }
+
+    async fn verify_access_token_accepts_access_rejects_id_in(dir: std::path::PathBuf) {
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let id = Identity::build(IdentityOptions {
             port: 4999,
             config_path: Some(dir.join("sso-config.json")),
@@ -1067,8 +1080,6 @@ mod identity_api_tests {
         forged.push(if t.access_token.ends_with('A') { 'B' } else { 'A' });
         assert!(id.verify_access_token(&forged).is_err());
         id.shutdown();
-        drop(id);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     async fn refresh_grant(id: &Identity, token: &str) -> (StatusCode, Value) {
@@ -1085,12 +1096,13 @@ mod identity_api_tests {
     }
 
     /// 서버를 다시 띄워도(같은 `auth_state_db`) 앱이 받아 둔 refresh token으로 갱신할 수 있다.
-    #[tokio::test]
-    async fn refresh_survives_restart() {
+    #[test]
+    fn refresh_survives_restart() {
+        with_dir("mesh-identity-restart", refresh_survives_restart_in);
+    }
+
+    async fn refresh_survives_restart_in(dir: std::path::PathBuf) {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let dir = std::env::temp_dir().join(format!("mesh-identity-restart-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
         let opts = IdentityOptions {
             port: 4998,
             config_path: Some(dir.join("sso-config.json")),
@@ -1140,18 +1152,17 @@ mod identity_api_tests {
         assert_eq!(status, StatusCode::OK);
 
         id.shutdown();
-        drop(id);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// 데스크톱 앱(native·tray)이 PKCE로 코드를 바꾸면 refresh token을 받고, 그것으로 갱신된다.
     /// 웹 앱이나 PKCE 없는 교환은 받지 않는다.
-    #[tokio::test]
-    async fn code_exchange_gives_refresh_token_to_desktop_apps_only() {
+    #[test]
+    fn code_exchange_gives_refresh_token_to_desktop_apps_only() {
+        with_dir("mesh-identity-code-rt", code_exchange_gives_refresh_token_to_desktop_apps_only_in);
+    }
+
+    async fn code_exchange_gives_refresh_token_to_desktop_apps_only_in(dir: std::path::PathBuf) {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let dir = std::env::temp_dir().join(format!("mesh-identity-code-rt-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
         let id = Identity::build(IdentityOptions {
             port: 4997,
             config_path: Some(dir.join("sso-config.json")),
@@ -1210,7 +1221,5 @@ mod identity_api_tests {
         assert!(exchange(&id, 3, "sumunjang-web-portal", true).await.get("refresh_token").is_none(), "web apps use the browser session");
 
         id.shutdown();
-        drop(id);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

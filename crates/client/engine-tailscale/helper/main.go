@@ -6,7 +6,8 @@
 // 틀(frame): [종류 1바이트][길이 4바이트 big-endian][내용]
 //
 //	종류 1: IP 패킷(양방향)
-//	종류 2: JSON. 보조 프로그램 → agent는 상태, agent → 보조 프로그램은 명령({"cmd":"login"|"logout"})
+//	종류 2: JSON. 보조 프로그램 → agent는 상태, agent → 보조 프로그램은 명령({"cmd":"login"|"logout"}).
+//	        --auth-key-stdin이면 첫 틀이 {"cmd":"auth_key","key":"…"}이다(사전 인증 키. 저장하지도 기록하지도 않는다)
 //
 // 표준 입력이 닫히면(agent가 끝나거나 끊으면) 정리하고 끝난다. 기록은 표준 오류로 낸다.
 package main
@@ -62,6 +63,7 @@ type Peer struct {
 
 type command struct {
 	Cmd string `json:"cmd"`
+	Key string `json:"key,omitempty"`
 }
 
 // out은 표준 출력에 틀을 쓴다. 패킷과 상태가 섞여도 틀이 깨지지 않게 잠근다.
@@ -110,11 +112,25 @@ func readFrame(r *bufio.Reader, buf []byte) (byte, []byte, error) {
 	return hdr[0], buf[:n], nil
 }
 
+// readAuthKey는 첫 틀에서 사전 인증 키를 읽는다. 뒤이은 틀을 잃지 않게 같은 r을 계속 써야 한다.
+func readAuthKey(r *bufio.Reader, buf []byte) (string, error) {
+	kind, payload, err := readFrame(r, buf)
+	if err != nil {
+		return "", err
+	}
+	var c command
+	if kind != kindJSON || json.Unmarshal(payload, &c) != nil || c.Cmd != "auth_key" || c.Key == "" {
+		return "", errors.New("첫 틀이 인증 키가 아닙니다")
+	}
+	return c.Key, nil
+}
+
 func main() {
 	stateDir := flag.String("state-dir", "", "tsnet 상태 폴더(노드 키가 들어간다)")
 	hostname := flag.String("hostname", "", "tailnet에 보일 이름")
 	controlURL := flag.String("control-url", "", "제어 서버 주소(비우면 Tailscale)")
 	acceptRoutes := flag.Bool("accept-routes", true, "다른 기기가 알린 서브넷 경로를 쓴다")
+	authKeyStdin := flag.Bool("auth-key-stdin", false, "표준 입력의 첫 틀로 사전 인증 키를 받는다")
 	flag.Parse()
 	log.SetFlags(0)
 	log.SetPrefix("sumunjang-tailscale: ")
@@ -136,10 +152,22 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	in := bufio.NewReaderSize(os.Stdin, maxFrame+5)
+	inBuf := make([]byte, maxFrame)
+	var authKey string
+	if *authKeyStdin {
+		k, err := readAuthKey(in, inBuf)
+		if err != nil {
+			log.Fatalf("인증 키를 받지 못했습니다: %v", err)
+		}
+		authKey = k
+	}
+
 	s := &tsnet.Server{
 		Dir:        *stateDir,
 		Hostname:   *hostname,
 		ControlURL: *controlURL,
+		AuthKey:    authKey,
 		Tun:        dev,
 		UserLogf:   func(format string, a ...any) { log.Printf(format, a...) },
 		Logf:       func(string, ...any) {},
@@ -167,10 +195,8 @@ func main() {
 	// 표준 입력: 패킷은 tsnet으로, 명령은 cmds로. 닫히면 끝낸다.
 	go func() {
 		defer cancel()
-		r := bufio.NewReaderSize(os.Stdin, maxFrame+5)
-		buf := make([]byte, maxFrame)
 		for {
-			kind, payload, err := readFrame(r, buf)
+			kind, payload, err := readFrame(in, inBuf)
 			if err != nil {
 				if !errors.Is(err, io.EOF) {
 					log.Printf("표준 입력을 읽지 못했습니다: %v", err)
@@ -192,18 +218,22 @@ func main() {
 		}
 	}()
 
-	watch(ctx, lc, *acceptRoutes, o, cmds)
+	watch(ctx, lc, *acceptRoutes, authKey != "", o, cmds)
 	o.status(Status{Phase: "stopped"})
 }
 
 // watch는 노드 알림을 상태로 바꿔 보낸다. 같은 상태는 다시 보내지 않는다.
-func watch(ctx context.Context, lc *local.Client, acceptRoutes bool, o *out, cmds <-chan command) {
+func watch(ctx context.Context, lc *local.Client, acceptRoutes, withKey bool, o *out, cmds <-chan command) {
 	var (
 		last       []byte
 		authURL    string
 		lastErr    string
 		askedLogin time.Time
 	)
+	if withKey {
+		// 인증 키로 등록하는 중이다. 바로 로그인 링크를 받으면 그 등록을 끊는다.
+		askedLogin = time.Now()
+	}
 	refresh := func() {
 		st, err := lc.Status(ctx)
 		if err != nil {

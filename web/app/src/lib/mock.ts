@@ -156,6 +156,7 @@ export function mockBackend(): Backend {
         throw v.error;
       }
       if (v.engine === 'ts') {
+        if (a.auth_key) v.profile.logged_in = true;
         Object.assign(v, { connected: true, phase: v.profile.logged_in ? 'running' : 'needs_login', error: null });
         return { phase: v.phase };
       }
@@ -163,12 +164,14 @@ export function mockBackend(): Backend {
       return { phase: 'connected' };
     }
     if (op === 'disconnect') Object.assign(v, { connected: false, phase: 'stopped', error: null });
+    if (op === 'set_auto') v.profile.auto_connect = !!a.enabled;
     if (op === 'remove') vpns.splice(vpns.indexOf(v), 1);
     return {};
   };
   let autostartOn = true;
-  let remoteHostOn = false;
-  const remoteHost = () => ({ state: remoteHostOn ? 'running' : 'not_installed', port: 22 });
+  // 가짜 PC는 22번을 다른 프로그램이 쓰고 있다.
+  let remoteHostCfg: { port: number; owner: string; has_password: boolean } | null = null;
+  const remoteHost = () => ({ state: remoteHostCfg ? 'running' : 'not_installed', port: 2222, owner: null, has_password: false, ...remoteHostCfg, default_owner: 'HAN-PC\\han' });
   // 내 라우팅 규칙과 다른 기기에서 쓰는 프로필(서버와 맞춘 결과의 흉내).
   let userRoutes: { prefix: string; via: string; enabled: boolean }[] = [{ prefix: '10.30.0.0/16', via: 'forti:office', enabled: true }];
   const isOn = (via: string) => via === 'direct' || vpns.some((v) => `${v.engine}:${v.profile.name}` === via && v.connected && v.phase !== 'needs_login');
@@ -228,7 +231,7 @@ export function mockBackend(): Backend {
       case 'forti_import': {
         const old = vpns.find((v) => v.engine === 'forti' && v.profile.name === r.name);
         if (!old && !r.password) throw '비밀번호를 넣으세요';
-        if (old) old.profile = { name: r.name, priority: old.profile.priority, ...r.settings };
+        if (old) old.profile = { name: r.name, priority: old.profile.priority, auto_connect: old.profile.auto_connect, ...r.settings };
         else vpns.push({ engine: 'forti', profile: { name: r.name, priority: vpns.length + 1, ...r.settings }, connected: false, phase: 'stopped', error: null });
         return {};
       }
@@ -238,7 +241,7 @@ export function mockBackend(): Backend {
         const old = vpns.find((v) => v.engine === 'ac' && v.profile.name === r.name);
         if (!old && !r.profile?.password) throw '비밀번호를 넣으세요';
         const { password: _pw, ...settings } = r.profile;
-        if (old) old.profile = { name: r.name, priority: old.profile.priority, ...settings };
+        if (old) old.profile = { name: r.name, priority: old.profile.priority, auto_connect: old.profile.auto_connect, ...settings };
         else vpns.push({ engine: 'ac', profile: { name: r.name, priority: vpns.length + 1, ...settings }, connected: false, phase: 'stopped', error: null });
         return {};
       }
@@ -253,7 +256,7 @@ export function mockBackend(): Backend {
         if (r.op === 'import') {
           const old = vpns.find((v) => v.engine === 'axgate' && v.profile.name === r.name);
           if (!old && (!r.secrets?.password || !r.secrets?.vpn_key)) throw '비밀번호와 VPN Key가 필요합니다';
-          if (old) old.profile = { priority: old.profile.priority, ...r.profile };
+          if (old) old.profile = { priority: old.profile.priority, auto_connect: old.profile.auto_connect, ...r.profile };
           else vpns.push({ engine: 'axgate', profile: { priority: vpns.length + 1, ...r.profile }, connected: false, phase: 'stopped', error: null });
           return {};
         }
@@ -262,12 +265,12 @@ export function mockBackend(): Backend {
         if (r.op === 'list') return vpnList('ts');
         if (r.op === 'add') {
           if (vpns.some((v) => v.engine === 'ts' && v.profile.name === r.name)) throw `${r.name} 프로필이 이미 있습니다`;
-          vpns.push({ engine: 'ts', profile: { name: r.name, priority: vpns.length + 1, hostname: r.hostname ?? 'my-mac', accept_routes: true, routes: ['100.90.1.2/32'] }, connected: false, phase: 'stopped', error: null });
+          vpns.push({ engine: 'ts', profile: { name: r.name, priority: vpns.length + 1, hostname: r.hostname ?? 'my-mac', control_url: r.control_url, accept_routes: true, routes: ['100.90.1.2/32'] }, connected: false, phase: 'stopped', error: null });
           return {};
         }
         return vpnAct('ts', r.op, r);
       default: {
-        const m = /^(forti|ac|wg)_(connect|disconnect|remove)$/.exec(String(r.cmd));
+        const m = /^(forti|ac|wg)_(connect|disconnect|remove|set_auto)$/.exec(String(r.cmd));
         if (m) return vpnAct(m[1] as Vp['engine'], m[2], r);
         throw `가짜 agent가 모르는 요청입니다: ${r.cmd}`;
       }
@@ -363,7 +366,11 @@ export function mockBackend(): Backend {
     remote_host_get: remoteHost,
     remote_host_set: async (a) => {
       await sleep(800);
-      remoteHostOn = !!a.enabled;
+      if (!a.enabled) remoteHostCfg = null;
+      else {
+        if (a.port === 22) throw '포트 22은(는) 다른 프로그램이 쓰고 있습니다. 다른 포트를 고르세요(예: 2222)';
+        remoteHostCfg = { port: a.port, owner: a.owner, has_password: !a.windowsPassword };
+      }
       return remoteHost();
     },
     prefs_sync: async () => {

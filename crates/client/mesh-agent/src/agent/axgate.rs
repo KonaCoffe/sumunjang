@@ -1,10 +1,11 @@
 //! AXGate SSL VPN 엔진(`engine-axgate`)을 에이전트에 붙이는 곳.
 //!
-//! - IPC: `{"cmd":"axgate","op":"list|import|connect|disconnect|status|remove", …}` 하나로 받는다(요청 갈래를 하나만 늘린다).
+//! - IPC: `{"cmd":"axgate","op":"list|import|connect|disconnect|status|remove|set_auto", …}` 하나로 받는다(요청 갈래를 하나만 늘린다).
 //! - 비밀(비밀번호, VPN Key, 터널 키)은 `mesh_vault::Vault`로 저장한다. 에이전트는 그 금고를 System 범위 비밀 저장소
 //!   ([`SecretStore`]: macOS System Keychain, Windows DPAPI(LocalSystem), Linux systemd-creds) 위에 얹는다. **평문 저장 없음.**
 //! - 엔진은 사용자 엔진이다(잠기지 않음). 규칙표에서 서버 규칙(sumunjang mesh) 뒤에 붙는다.
 
+use super::vpn_auto::Gate;
 use super::Agent;
 use crate::engines::{Claim, VpnEngine};
 use crate::ipc::Role;
@@ -36,6 +37,8 @@ pub enum AxgateOp {
     Status { name: String },
     /// 프로필과 그 비밀을 지운다(연결 중이면 먼저 끊는다).
     Remove { name: String },
+    /// 서비스가 시작될 때 자동으로 연결할지 정한다. 다시 붙는 방식은 다음 연결부터 적용된다.
+    SetAuto { name: String, enabled: bool },
 }
 
 impl AxgateOp {
@@ -55,6 +58,7 @@ impl AxgateOp {
             AxgateOp::Disconnect { .. } => "axgate_disconnect",
             AxgateOp::Status { .. } => "axgate_status",
             AxgateOp::Remove { .. } => "axgate_remove",
+            AxgateOp::SetAuto { .. } => "axgate_set_auto",
         }
     }
 }
@@ -69,6 +73,7 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<AxgateOp> {
         Some("disconnect") => AxgateOp::Disconnect { name: name()? },
         Some("status") => AxgateOp::Status { name: name()? },
         Some("remove") => AxgateOp::Remove { name: name()? },
+        Some("auto") => AxgateOp::SetAuto { name: name()?, enabled: super::vpn_auto::parse_on_off(args.get(2))? },
         Some("import") => {
             #[derive(Deserialize)]
             struct File {
@@ -84,7 +89,7 @@ pub fn parse_ctl(args: &[String]) -> anyhow::Result<AxgateOp> {
             let f: File = serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("가져오기 JSON을 읽지 못했습니다: {e}"))?;
             AxgateOp::Import { name, profile: Box::new(f.profile), secrets: f.secrets }
         }
-        _ => anyhow::bail!("axgate <list|import|connect|disconnect|status|remove> [이름] [JSON 경로|-]"),
+        _ => anyhow::bail!("axgate <list|import|connect|disconnect|status|remove|auto> [이름] [JSON 경로|-|on|off]"),
     })
 }
 
@@ -134,7 +139,7 @@ impl VpnEngine for AxgateEngine {
 }
 
 impl Agent {
-    fn axgate_store(&self) -> Arc<AxgateStore> {
+    pub(super) fn axgate_store(&self) -> Arc<AxgateStore> {
         Arc::new(AxgateStore::new(&self.cfg.state_dir, Arc::new(SecretVault(self.secrets.clone()))))
     }
 
@@ -152,7 +157,16 @@ impl Agent {
                     None => serde_json::json!({ "connected": false }),
                 })
             }
+            AxgateOp::SetAuto { name, enabled } => {
+                let (store, n) = (self.axgate_store(), name.clone());
+                tokio::task::spawn_blocking(move || store.set_auto(&n, enabled)).await??;
+                if !enabled {
+                    self.auto_cancel(&engine_id(&name));
+                }
+                Ok(serde_json::json!({}))
+            }
             AxgateOp::Remove { name } => {
+                self.auto_cancel(&engine_id(&name));
                 if self.rt.lock().await.axgate.contains_key(&name) {
                     self.axgate_disconnect(&name).await?;
                 }
@@ -171,7 +185,11 @@ impl Agent {
             .into_iter()
             .map(|p| {
                 let running = rt.axgate.get(&p.name);
-                serde_json::json!({ "profile": p, "connected": running.is_some(), "status": running.map(|e| e.status()) })
+                let status = match running {
+                    Some(e) => serde_json::to_value(e.status()).ok(),
+                    None => self.auto_status(&engine_id(&p.name)),
+                };
+                serde_json::json!({ "profile": p, "connected": running.is_some(), "status": status })
             })
             .collect();
         Ok(serde_json::json!({ "items": items }))
@@ -189,10 +207,19 @@ impl Agent {
     }
 
     async fn axgate_connect(&self, name: &str) -> anyhow::Result<serde_json::Value> {
+        self.auto_cancel(&engine_id(name));
+        self.axgate_connect_gated(name, None).await
+    }
+
+    /// `gate`는 자동 연결일 때만 있다.
+    pub(super) async fn axgate_connect_gated(&self, name: &str, gate: Option<&Gate>) -> anyhow::Result<serde_json::Value> {
         let store = self.axgate_store();
         let profile = store.get(name)?;
         let id = engine_id(name);
         let mut rt = self.rt.lock().await;
+        if gate.is_some_and(Gate::is_cancelled) {
+            anyhow::bail!("자동 연결을 취소했습니다");
+        }
         if let Some(e) = rt.axgate.get(name) {
             // 실패했거나 멈춘 엔진은 걷어 내고 다시 띄운다. 아니면 그대로 둔다.
             if !matches!(e.phase(), Phase::Failed | Phase::Stopped) {
@@ -219,8 +246,14 @@ impl Agent {
     }
 
     async fn axgate_disconnect(&self, name: &str) -> anyhow::Result<()> {
+        let pending = self.auto_cancel(&engine_id(name));
         let mut rt = self.rt.lock().await;
-        let Some(engine) = rt.axgate.remove(name) else { anyhow::bail!("연결되지 않은 AXGate 프로필입니다: {name}") };
+        let Some(engine) = rt.axgate.remove(name) else {
+            if pending {
+                return Ok(());
+            }
+            anyhow::bail!("연결되지 않은 AXGate 프로필입니다: {name}")
+        };
         self.remove_engine(&mut rt, &engine_id(name)).await;
         let _ = tokio::task::spawn_blocking(move || engine.stop()).await;
         tracing::info!(name, "AXGate 연결을 끊었습니다");
