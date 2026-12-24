@@ -77,6 +77,7 @@ pub async fn run_until(shutdown: impl Future<Output = ()>) -> anyhow::Result<()>
     if let Err(e) = &updater {
         tracing::warn!(error = %e, "자동 업데이트를 시작하지 못했습니다");
     }
+    let remote_host = tokio::spawn(crate::agent::remote_host::report_loop(agent.clone()));
     #[cfg(windows)]
     let user_app = tokio::spawn(crate::user_app::watch());
 
@@ -85,6 +86,7 @@ pub async fn run_until(shutdown: impl Future<Output = ()>) -> anyhow::Result<()>
     if let Ok(t) = updater {
         t.abort();
     }
+    remote_host.abort();
     #[cfg(windows)]
     user_app.abort();
     ipc.abort();

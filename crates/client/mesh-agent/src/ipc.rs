@@ -86,11 +86,13 @@ pub enum Request {
         #[serde(flatten)]
         op: crate::agent::user_routes::UrOp,
     },
-    /// 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기: `{"cmd":"remote_host","op":"status|enable|disable",…}`.
+    /// 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기: `{"cmd":"remote_host","op":"status|enable|disable|set_sso|forget|sso_check|sso_trust|sso_alive",…}`.
     RemoteHost {
         #[serde(flatten)]
         op: crate::agent::remote_host::RhOp,
     },
+    /// 이 기기에서 접속할 수 있는 원격 대상 목록([`mesh_proto::desk::DeskCatalog`]).
+    Desk,
     /// AnyConnect 호환 엔진(`ac_list`·`ac_import`·`ac_connect`·`ac_disconnect`·`ac_remove`·`ac_set_auto`). 태그 없는 갈래라 맨 뒤에 둔다.
     #[serde(untagged)]
     AnyConnect(crate::agent::anyconnect::AcRequest),
@@ -108,7 +110,7 @@ pub enum Role {
 impl Request {
     pub fn required_role(&self) -> Role {
         match self {
-            Request::Status | Request::Routes | Request::Whereis { .. } | Request::WgList | Request::FortiList => Role::Viewer,
+            Request::Status | Request::Desk | Request::Routes | Request::Whereis { .. } | Request::WgList | Request::FortiList => Role::Viewer,
             Request::Axgate { op } => op.required_role(),
             Request::Tailscale { op } => op.required_role(),
             Request::UserRoutes { op } => op.required_role(),
@@ -134,6 +136,7 @@ impl Request {
     pub fn name(&self) -> &'static str {
         match self {
             Request::Status => "status",
+            Request::Desk => "desk",
             Request::Connect => "connect",
             Request::Disconnect => "disconnect",
             Request::Login { .. } => "login",
@@ -523,6 +526,18 @@ mod tests {
             (Request::RemoteHost { op: RhOp::Status }, json!({"cmd": "remote_host", "op": "status"})),
             (Request::RemoteHost { op: RhOp::Enable { owner: "me".into(), port: None, password: None, windows_password: false } }, json!({"cmd": "remote_host", "op": "enable", "owner": "me", "windows_password": false})),
             (Request::RemoteHost { op: RhOp::Disable }, json!({"cmd": "remote_host", "op": "disable"})),
+            (Request::RemoteHost { op: RhOp::SetSso { enabled: true } }, json!({"cmd": "remote_host", "op": "set_sso", "enabled": true})),
+            (Request::Desk, json!({"cmd": "desk"})),
+            // 아래 셋은 crates/term/term-cli/src/agent_ipc.rs가 보내는 모양이다. 함께 바꾼다.
+            (
+                Request::RemoteHost { op: RhOp::SsoCheck { public_key: "k".into(), from: "100.64.0.2".parse().unwrap(), to: "100.64.0.1".parse().unwrap() } },
+                json!({"cmd": "remote_host", "op": "sso_check", "public_key": "k", "from": "100.64.0.2", "to": "100.64.0.1"}),
+            ),
+            (Request::RemoteHost { op: RhOp::SsoTrust { ticket: "t".into() } }, json!({"cmd": "remote_host", "op": "sso_trust", "ticket": "t"})),
+            (
+                Request::RemoteHost { op: RhOp::SsoAlive { from: "100.64.0.2".parse().unwrap(), device: "d".into() } },
+                json!({"cmd": "remote_host", "op": "sso_alive", "from": "100.64.0.2", "device": "d"}),
+            ),
         ];
         // AXGate 가져오기: 비밀은 secrets 아래로 받고, Debug(로그)에는 값이 나오지 않는다.
         let imp: Request = serde_json::from_value(json!({
@@ -566,6 +581,14 @@ mod tests {
         assert_eq!(Request::WgConnect { name: String::new() }.required_role(), Role::Operator);
         // 원격 호스트는 LocalSystem 서비스와 방화벽을 바꾸므로 관리자만 켜고 끈다.
         assert_eq!(Request::RemoteHost { op: RhOp::Status }.required_role(), Role::Viewer);
+        for op in [
+            RhOp::SetSso { enabled: true },
+            RhOp::Forget { node_key: String::new() },
+            RhOp::SsoTrust { ticket: String::new() },
+            RhOp::SsoAlive { from: "100.64.0.2".parse().unwrap(), device: String::new() },
+        ] {
+            assert_eq!(Request::RemoteHost { op }.required_role(), Role::Admin);
+        }
         assert_eq!(Request::RemoteHost { op: RhOp::Enable { owner: "me".into(), port: None, password: None, windows_password: false } }.required_role(), Role::Admin);
         assert_eq!(Request::RemoteHost { op: RhOp::Disable }.required_role(), Role::Admin);
     }
