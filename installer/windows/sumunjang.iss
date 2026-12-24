@@ -8,6 +8,7 @@
 ;   서비스: C:\Program Files\Sumunjang\mesh-agent.exe (+ wintun.dll), SCM 서비스 Sumunjang(LocalSystem, 자동 시작)
 ;   원격:   C:\Program Files\Sumunjang\term-cli.exe, SCM 서비스 SumunjangTermSshd(Sumunjang Remote 호스트: SSH 22 + 화면 에이전트).
 ;           Sumunjang Term 앱 없이 이 PC를 Sumunjang Remote로 볼 수 있다. 로그인은 설치한 사용자의 Windows 계정 하나만.
+;           C:\Program Files\Sumunjang\app\sumunjang-app.exe: 앱 사본. 중앙 배포 뒤 mesh-agent가 사용자 권한으로 아래에 복사한다.
 ;   앱:     %LOCALAPPDATA%\Programs\Sumunjang\sumunjang-app.exe (설치한 사용자 영역)
 ;   설정:   %ProgramData%\Sumunjang (SYSTEM·Administrators 전체, Users 읽기만)
 ;
@@ -17,6 +18,8 @@
 ;   원격 접속 호스트 포트:    remotehost 작업을 고르면 묻는다(기본 22). 업데이트는 앞서 정한 포트를 그대로 쓴다.
 ;   로그인할 때 실행:         autostart 작업.
 ;   조용한 설치:              /SERVER=https://… /CHANNEL=stable /REMOTEPORT=22 (페이지 대신 쓴다)
+;   중앙 배포:                /SERVICEUPDATE — mesh-agent(SYSTEM)가 돌린다. Program Files와 서비스만 바꾸고
+;                            사용자 영역·HKCU·원격 호스트 주인·설정은 건드리지 않는다(docs/installer.md 4.4).
 ;
 ; 왜 Inno Setup인가(docs/installer.md 3.1): MSI는 패키지 하나가 기계 전체(per-machine) 또는 사용자(per-user) 중
 ; 한쪽 범위만 가지므로 "서비스는 Program Files, 앱은 사용자 영역"을 설치 파일 하나로 만들기 어렵다.
@@ -64,7 +67,7 @@ UsedUserAreasWarning=no
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayName=Sumunjang
-UninstallDisplayIcon={#UserAppDir}\{#AppExe}
+UninstallDisplayIcon={app}\app\{#AppExe}
 #ifdef Sign
 SignTool=sumunjangsign
 SignedUninstaller=yes
@@ -84,7 +87,9 @@ Source: "{#StageDir}\mesh-agent.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\sumunjang-tailscale.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\wintun.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\term-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#StageDir}\{#AppExe}"; DestDir: "{#UserAppDir}"; Flags: ignoreversion
+; 보통 설치에서도 사본을 함께 바꾼다. 옛 사본이 남으면 mesh-agent가 앱을 옛 판으로 되돌린다.
+Source: "{#StageDir}\{#AppExe}"; DestDir: "{app}\app"; Flags: ignoreversion
+Source: "{#StageDir}\{#AppExe}"; DestDir: "{#UserAppDir}"; Flags: ignoreversion; Check: not ServiceUpdate
 #if FileExists(AddBackslash(StageDir) + "agent.default.json")
 ; 사내 배포판: 처음 설치할 때만 서버 주소를 채운다. 기존 설정은 덮지 않고, 제거해도 남긴다.
 Source: "{#StageDir}\agent.default.json"; DestDir: "{commonappdata}\Sumunjang"; DestName: "agent.json"; Flags: onlyifdoesntexist uninsneveruninstall
@@ -98,7 +103,7 @@ Source: "{#StageDir}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: d
 Name: "{commonappdata}\Sumunjang"; Flags: uninsneveruninstall
 
 [Icons]
-Name: "{userprograms}\Sumunjang"; Filename: "{#UserAppDir}\{#AppExe}"
+Name: "{userprograms}\Sumunjang"; Filename: "{#UserAppDir}\{#AppExe}"; Check: not ServiceUpdate
 
 [Registry]
 ; 로그인할 때 실행: 처음 설치할 때만 넣는다. 그 뒤로는 앱 설정 화면이 켜고 끈다(업데이트가 사용자가 끈 것을 되살리지 않게).
@@ -134,6 +139,8 @@ Filename: "{app}\mesh-agent.exe"; Parameters: "uninstall"; Flags: runhidden; Run
 Filename: "{app}\term-cli.exe"; Parameters: "service uninstall"; Flags: runhidden; RunOnceId: "DeleteRemoteService"
 
 [UninstallDelete]
+; 중앙 배포로 받은 설치 파일.
+Type: filesandordirs; Name: "{app}\update"
 Type: dirifempty; Name: "{#UserAppDir}"
 ; 예전 판이 만든 시작프로그램 바로가기.
 Type: files; Name: "{userstartup}\Sumunjang.lnk"
@@ -147,6 +154,9 @@ const
 
 var
   FirstInstall: Boolean;
+  ServiceUpdateMode: Boolean;
+  RemoteWasRunning: Boolean;
+  RemoteReregistered: Boolean;
   PreviousDir: String;
   ServerPage: TWizardPage;
   ServerEdit: TNewEdit;
@@ -154,6 +164,12 @@ var
   PortPage: TInputQueryWizardPage;
   ServerValue: String;
   ChannelValue: String;
+
+// mesh-agent가 SYSTEM으로 돌린 중앙 배포인지. 이때 {localappdata}·HKCU·{username}은 SYSTEM의 것이라 쓰면 안 된다.
+function ServiceUpdate: Boolean;
+begin
+  Result := ServiceUpdateMode;
+end;
 
 function ConfigPath: String;
 begin
@@ -260,9 +276,13 @@ end;
 // 조용한 설치(일괄 배포)는 명령줄 값(/SERVER= /CHANNEL= /REMOTEPORT=)으로 페이지를 대신한다. 잘못된 값이면 멈춘다.
 function InitializeSetup: Boolean;
 var
+  I: Integer;
   P: String;
 begin
-  FirstInstall := not FileExists(ExpandConstant('{#UserAppDir}\{#AppExe}'));
+  ServiceUpdateMode := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/SERVICEUPDATE') = 0 then ServiceUpdateMode := True;
+  FirstInstall := not ServiceUpdateMode and not FileExists(ExpandConstant('{#UserAppDir}\{#AppExe}'));
   // 설치가 끝나면 이 값이 새 폴더로 바뀌므로 먼저 읽어 둔다.
   if not RegQueryStringValue(HKLM64, UninstallKey, 'Inno Setup: App Path', PreviousDir) then PreviousDir := '';
   Result := True;
@@ -293,9 +313,23 @@ begin
   Result := FirstInstall;
 end;
 
-function RemoteHostWanted: Boolean;
+// 예전 폴더에서 {app}으로 옮겨 오는 업데이트인지.
+function MovedFromOldDir: Boolean;
 begin
-  if FirstInstall then
+  Result := (PreviousDir <> '') and (CompareText(AddBackslash(PreviousDir), AddBackslash(ExpandConstant('{app}'))) <> 0);
+end;
+
+function RemoteHostWanted: Boolean;
+var
+  Owner: String;
+begin
+  if ServiceUpdateMode then begin
+    // 등록은 그대로 두고 DeinitializeSetup이 다시 시작한다. 폴더를 옮길 때만 새 exe로 다시 등록한다(옛 exe는 지운다).
+    // 등록된 주인을 모르면 GetRemoteOwner가 SYSTEM을 주인으로 삼으므로 하지 않는다.
+    Result := MovedFromOldDir and RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#RemoteService}')
+      and RegQueryStringValue(HKLM64, RemoteKey, 'Owner', Owner) and (Trim(Owner) <> '');
+    RemoteReregistered := Result;
+  end else if FirstInstall then
     Result := WizardIsTaskSelected('remotehost')
   else
     Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#RemoteService}');
@@ -305,7 +339,7 @@ function NeedsWebView2: Boolean;
 var
   V: String;
 begin
-  Result := not ((RegQueryStringValue(HKLM, WebView2Key, 'pv', V) or RegQueryStringValue(HKCU, WebView2Key, 'pv', V)) and (V <> '') and (V <> '0.0.0.0'));
+  Result := not ServiceUpdateMode and not ((RegQueryStringValue(HKLM, WebView2Key, 'pv', V) or RegQueryStringValue(HKCU, WebView2Key, 'pv', V)) and (V <> '') and (V <> '0.0.0.0'));
 end;
 
 // 업데이트: 파일을 덮어쓰기 전에 서비스를 멈춘다(실행 중인 exe는 바꿀 수 없다).
@@ -316,8 +350,26 @@ begin
   Exec(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // 원격 호스트 서비스가 이 폴더의 term-cli.exe를 쓰고 있으면 멈춘다(다시 등록할 때 시작한다).
   Exec(ExpandConstant('{sys}\net.exe'), 'stop {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  RemoteWasRunning := Code = 0; // 돌고 있지 않았으면 net stop이 실패한다.
+  // 중앙 배포는 사용자 영역의 앱을 바꾸지 않으므로 켜 둔 앱을 끄지 않는다.
+  if not ServiceUpdateMode then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM {#AppExe} /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := '';
+end;
+
+// 중앙 배포는 지켜보는 사람이 없다. 설치가 중간에 실패해도 멈춘 서비스를 다시 띄운다(이미 돌고 있으면 아무 일도 없다).
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if not ServiceUpdateMode then Exit;
+  Exec(ExpandConstant('{sys}\sc.exe'), 'start {#ServiceName}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // 사용자가 꺼 둔 원격 호스트를 켜지 않는다.
+  if RemoteWasRunning then
+    Exec(ExpandConstant('{sys}\sc.exe'), 'start {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else if RemoteReregistered then
+    // 새 폴더로 다시 등록하면서 켜졌을 수 있다. 여기서는 {app}이 아직 없을 수 있어 폴더를 비교하지 않는다.
+    Exec(ExpandConstant('{sys}\net.exe'), 'stop {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure InitializeWizard;
@@ -411,9 +463,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Old: String;
 begin
-  if (CurStep <> ssPostInstall) or (PreviousDir = '') then Exit;
+  if (CurStep <> ssPostInstall) or not MovedFromOldDir then Exit;
   Old := AddBackslash(PreviousDir);
-  if CompareText(Old, AddBackslash(ExpandConstant('{app}'))) = 0 then Exit;
   DeleteFile(Old + 'mesh-agent.exe');
   DeleteFile(Old + 'sumunjang-tailscale.exe');
   DeleteFile(Old + 'term-cli.exe');

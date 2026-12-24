@@ -92,6 +92,7 @@ async fn fixture(name: &str) -> (Fixture, Router, Vec<String>) {
         directory: server.directory.clone(),
         auth: Arc::new(FakeAuth),
         poll: Duration::from_millis(20),
+        updates_dir: dir.join("updates"),
     });
     (Fixture { server, dir }, app, ids)
 }
@@ -236,4 +237,63 @@ async fn 통합_서버에서는_관리자_토큰이_필요하다() {
     // 콘솔 API 밖의 없는 경로는 여전히 콘솔(SPA)이 받는다.
     let res = app.oneshot(Request::get("/devices").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+}
+
+async fn post_json(app: &Router, path: &str, token: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+    let r = Request::post(path)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(r).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null))
+}
+
+fn place_update(f: &Fixture, channel: &str, version: &str, expires_at: u64) {
+    use base64::Engine as _;
+    let payload = json!({"product": "sumunjang", "os": "macos", "channel": channel, "version": version, "published_at": 1, "expires_at": expires_at, "artifacts": []});
+    let signed = json!({"format": 1, "payload": base64::engine::general_purpose::STANDARD.encode(payload.to_string()), "signatures": [{"key_id": "k", "sig": "s"}]});
+    let dir = f.dir.join("updates/macos");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{channel}.json")), signed.to_string()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn 중앙_배포는_올려_둔_버전만_시작하고_기록을_남긴다() {
+    const P: &str = "/api/v1/console/updates/rollouts";
+    let (f, app, ids) = fixture("rollout").await;
+    let body = |v: &str, ch: &str| json!({"os": "macos", "channel": ch, "version": v});
+    assert_eq!(call(&app, "GET", "/api/v1/console/updates", None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(post_json(&app, P, "ro", body("0.9.0", "stable")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, "DELETE", &format!("{P}/1"), Some("ro")).await.0, StatusCode::FORBIDDEN);
+    let (s, b) = post_json(&app, P, "admin", body("0.9.0", "stable")).await;
+    assert_eq!((s, b["code"].as_str()), (StatusCode::CONFLICT, Some("no_update")));
+
+    place_update(&f, "stable", "0.9.0", 0);
+    place_update(&f, "beta", "0.9.1", 1);
+    std::fs::write(f.dir.join("updates/macos/broken.json"), "{}").unwrap();
+    assert_eq!(post_json(&app, P, "admin", body("0.8.0", "stable")).await.1["code"], "version_changed");
+    assert_eq!(post_json(&app, P, "admin", body("0.9.1", "beta")).await.1["code"], "expired");
+    let mut unknown = body("0.9.0", "stable");
+    unknown["device_ids"] = json!(["none"]);
+    assert_eq!(post_json(&app, P, "admin", unknown).await.0, StatusCode::BAD_REQUEST);
+
+    let report = mesh_proto::update::UpdateReport { agent_version: "0.1.0".into(), channel: "stable".into(), ..Default::default() };
+    f.server.control.report_update(&ids[0], report).unwrap();
+    let (s, r) = post_json(&app, P, "admin", body("0.9.0", "stable")).await;
+    assert_eq!((s, r["created_by"].as_str()), (StatusCode::CREATED, Some("admin")));
+
+    let (s, b) = call(&app, "GET", "/api/v1/console/updates", Some("ro")).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["available"].as_array().unwrap().len(), 2, "읽을 수 없는 파일은 뺀다");
+    assert_eq!(b["rollouts"][0]["counts"], json!({"total": 1, "pending": 1, "in_progress": 0, "done": 0, "failed": 0}));
+    let of = |id: &str| b["devices"].as_array().unwrap().iter().find(|d| d["device_id"] == id).unwrap().clone();
+    assert_eq!(of(&ids[0])["progress"], "pending");
+    assert!(of(&ids[1])["update"].is_null(), "보고하지 않은 옛 agent");
+
+    let stop = format!("{P}/{}", r["id"]);
+    assert_eq!(call(&app, "DELETE", &stop, Some("admin")).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(call(&app, "DELETE", &stop, Some("admin")).await.0, StatusCode::NOT_FOUND);
 }

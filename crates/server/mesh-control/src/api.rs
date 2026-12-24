@@ -1,4 +1,4 @@
-//! HTTP 경로: [`mesh_proto::paths`]의 REGISTER, MAP, ENDPOINTS, LOGOUT.
+//! HTTP 경로: [`mesh_proto::paths`]의 REGISTER, MAP, ENDPOINTS, UPDATE, LOGOUT.
 
 use crate::control::{Control, ControlError};
 use axum::extract::rejection::{JsonRejection, QueryRejection};
@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mesh_proto::control::{error_codes, ApiError, EndpointUpdate, MapQuery, RegisterRequest};
 use mesh_proto::paths;
+use mesh_proto::update::{UpdateReply, UpdateReport};
 use std::sync::Arc;
 
 /// 제어 API Router. 공개 HTTPS 리스너에 붙인다.
@@ -17,6 +18,7 @@ pub fn router(control: Arc<Control>) -> Router {
         .route(paths::REGISTER, post(register))
         .route(paths::MAP, get(map))
         .route(paths::ENDPOINTS, post(endpoints))
+        .route(paths::UPDATE, post(update))
         .route(paths::LOGOUT, post(logout))
         .with_state(control)
 }
@@ -74,6 +76,17 @@ async fn endpoints(
     let Json(upd) = body.map_err(bad_request)?;
     c.update_endpoints(&id, upd)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// 업데이트 상태를 받고, 지금 이 기기가 따라야 할 배포를 돌려준다.
+async fn update(
+    State(c): State<Arc<Control>>,
+    headers: HeaderMap,
+    body: Result<Json<UpdateReport>, JsonRejection>,
+) -> Result<Json<UpdateReply>, ControlError> {
+    let id = c.authenticate_device(bearer(&headers)?)?;
+    let Json(report) = body.map_err(bad_request)?;
+    Ok(Json(UpdateReply { order: c.report_update(&id, report)? }))
 }
 
 async fn logout(State(c): State<Arc<Control>>, headers: HeaderMap) -> Result<StatusCode, ControlError> {

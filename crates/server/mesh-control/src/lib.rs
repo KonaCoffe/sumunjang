@@ -18,6 +18,7 @@ pub mod config;
 mod control;
 pub mod db;
 mod relay_auth;
+pub mod rollout;
 pub mod sso;
 
 pub use api::router;

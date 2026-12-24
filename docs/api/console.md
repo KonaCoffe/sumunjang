@@ -21,6 +21,9 @@
 | GET | `/api/v1/console/devices/{id}` | `ConsoleDevice`, 없으면 404 |
 | DELETE | `/api/v1/console/devices/{id}` | 204, 없으면 404. 주소를 반납하고 피어 맵에서 뺀다 |
 | POST | `/api/v1/console/users/{sub}/expire` | `{ expired: number }`. 그 사용자의 모든 기기 키를 지금 만료 |
+| GET | `/api/v1/console/updates` | `UpdatesOverview`(중앙 배포, 아래) |
+| POST | `/api/v1/console/updates/rollouts` | `NewRollout` → 201 `Rollout`. 올려 둔 버전과 다르면 409(`no_update`, `version_changed`, `expired`) |
+| DELETE | `/api/v1/console/updates/rollouts/{id}` | 배포 중지. 204, 진행 중이 아니면 404 |
 | GET | `/api/v1/console/events` | SSE(아래) |
 
 ```ts
@@ -51,6 +54,26 @@ interface Summary {
 ```
 
 기기 목록은 `mesh-control`의 **활성 기기**만 담는다. 로그아웃했거나 키가 만료된 기기는 목록에서 빠진다.
+
+## 중앙 배포
+
+뜻과 운영 순서는 [installer.md](../installer.md) 4.4.
+
+```ts
+interface NewRollout { os: string; channel: string; version: string;
+                       device_ids?: string[];      // 비우면 그 OS·채널의 모든 기기
+                       spread_secs?: number }      // 0~86400
+interface Rollout extends NewRollout { id: number; created_by: string; created_at: number;
+                       stopped_by: string | null; stopped_at: number | null;
+                       counts: { total; pending; in_progress; done; failed } | null }  // 진행 중일 때만
+interface UpdatesOverview {
+  available: { os; channel; version; published_at; expired; notes }[];  // data_dir/updates. 서명은 확인하지 않은 값
+  rollouts: Rollout[];          // 진행 중인 것 먼저, 최근 것
+  devices: { device_id; name; os; online; version;
+             update: { agent_version; channel; state; rollout_id; detail; updated_at } | null;  // null: 신호를 모르는 옛 agent
+             rollout_id: number | null; progress: "pending" | "in_progress" | "done" | "failed" | null }[];
+}
+```
 
 ## 실시간: `GET /api/v1/console/events`
 

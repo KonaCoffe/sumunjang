@@ -101,9 +101,88 @@ pub fn is_channel_name(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// 점으로 나눈 숫자 버전. 숫자가 아닌 조각이 있으면 `None`.
+pub fn parse_version(v: &str) -> Option<Vec<u32>> {
+    v.split('.').map(|p| p.parse::<u32>().ok()).collect()
+}
+
+/// `a`가 `b`보다 높은 버전인가. 모자란 자리는 0으로 본다. 어느 한쪽이라도 형식이 틀리면 false.
+pub fn is_newer(a: &str, b: &str) -> bool {
+    let (Some(mut a), Some(mut b)) = (parse_version(a), parse_version(b)) else { return false };
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a > b
+}
+
+// ---- 중앙 배포 신호 ----
+
+/// 서버가 기기에 보내는 배포 신호. [`crate::control::NetMap::update`]와 [`UpdateReply::order`]에 실린다.
+///
+/// 신호는 "지금 이 버전으로 올려라"일 뿐이고 설치 파일을 믿는 근거가 아니다. 기기는 자기 채널의 [`SignedManifest`]를
+/// 받아 내장 릴리스 공개키로 확인하고, 그 버전이 `version`과 같고 실행 중인 버전보다 높을 때만 설치한다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateOrder {
+    /// 배포 번호.
+    pub rollout_id: u64,
+    pub version: String,
+    /// 0부터 이 시간(초) 사이에서 기기가 무작위로 골라 기다린 뒤 받는다(한꺼번에 몰리지 않게).
+    #[serde(default)]
+    pub spread_secs: u32,
+}
+
+/// 기기의 업데이트 상태.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateState {
+    /// 진행 중인 업데이트가 없다.
+    #[default]
+    Idle,
+    /// 차례나 조건(로그인한 사용자 등)을 기다린다.
+    Waiting,
+    Downloading,
+    Installing,
+    Installed,
+    /// 이 배포는 더 시도하지 않는다. 까닭은 [`UpdateReport::detail`].
+    Failed,
+    /// 이 기기의 설정(`auto_update: false`)이 막았다.
+    Disabled,
+    /// 이 판이 모르는 값(새 agent가 보낸 것).
+    #[serde(other)]
+    Unknown,
+}
+
+/// `POST /api/v1/mesh/update`(기기 토큰): 지금 버전과 업데이트 상태 보고. 응답은 [`UpdateReply`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateReport {
+    pub agent_version: String,
+    pub channel: String,
+    #[serde(default)]
+    pub state: UpdateState,
+    /// `state`가 가리키는 배포.
+    #[serde(default)]
+    pub rollout_id: Option<u64>,
+    #[serde(default)]
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateReply {
+    /// 지금 이 기기가 따라야 할 배포. 없으면 할 일이 없다.
+    #[serde(default)]
+    pub order: Option<UpdateOrder>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_states_from_a_newer_agent_still_parse() {
+        let r: UpdateReport = serde_json::from_str(r#"{"agent_version":"1.0","channel":"stable","state":"paused_by_moon"}"#).unwrap();
+        assert_eq!((r.state, r.rollout_id), (UpdateState::Unknown, None));
+        assert_eq!(serde_json::from_str::<UpdateReply>("{}").unwrap().order, None);
+    }
 
     #[test]
     fn channel_names_cannot_escape_a_directory() {

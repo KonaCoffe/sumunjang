@@ -13,6 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 mesh-proto.workspace = true
+# 업데이트 정보 서명 확인과 내려받기.
+mesh-update = { path = "../mesh-update" }
 engine-mesh = { path = "../engine-mesh" }
 platform = { path = "../platform" }
 engine-fortinet = { path = "../engine-fortinet" }
@@ -45,9 +47,10 @@ core-foundation = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
-windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_System_Pipes", "Win32_System_Threading"] }
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_System_Environment", "Win32_System_Pipes", "Win32_System_RemoteDesktop", "Win32_System_Threading"] }
 
 [dev-dependencies]
+axum.workspace = true
 tempfile = "3"
 # FortiGate 엔진 시험의 가짜 게이트웨이 인증서.
 rcgen.workspace = true

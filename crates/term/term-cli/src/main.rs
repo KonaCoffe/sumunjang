@@ -4,6 +4,7 @@ mod commands;
 mod connect;
 #[cfg(windows)]
 mod helper;
+mod push;
 mod service;
 mod sftp;
 mod updater;
@@ -50,7 +51,7 @@ impl Env<'_> {
 type Handler = fn(&mut Env, &[String]) -> Result<()>;
 
 /// Sorted by name: the usage text lists them in this order.
-const COMMANDS: [(&str, &str, Handler); 15] = [
+const COMMANDS: [(&str, &str, Handler); 16] = [
     ("agent", "agent [--listen PORT | --helper --pipe NAME [--as-user]]", commands::agent),
     (
         "add",
@@ -60,6 +61,11 @@ const COMMANDS: [(&str, &str, Handler); 15] = [
     ("export", "export FILE", commands::export),
     ("import", "import FILE [FOLDER]", commands::import),
     ("list", "list", commands::list),
+    (
+        "push-setup",
+        "push-setup [--hosts FILE] SETUP.exe|--check [user@host[:port] ...]",
+        push::push_setup,
+    ),
     ("rm", "rm ID", commands::remove),
     ("serve", "serve", commands::serve),
     (

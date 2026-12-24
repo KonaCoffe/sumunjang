@@ -20,6 +20,7 @@ use engine_mesh::netmap::diff_routes;
 use engine_mesh::{DesiredOs, Engine, EngineConfig, EngineStatus};
 use ipnet::IpNet;
 use mesh_gateway::{ExitNodeRole, GatewayBackend, GatewayConfig, GatewayPlan};
+use mesh_proto::update::{UpdateOrder, UpdateReport};
 use mesh_proto::control::{Os, RegisterRequest};
 use platform::{FirewallRules, Platform, PlatformError, Route, RouteKind, SplitDns, TunRequest};
 use serde::Serialize;
@@ -299,6 +300,7 @@ pub struct Agent {
     shared: Arc<Mutex<Shared>>,
     /// 시험이 넣는 가짜 Tailscale 보조 프로그램. 없으면 실행 파일을 띄운다.
     ts_spawner: Mutex<Option<Arc<dyn engine_tailscale::Spawner>>>,
+    update_signal: tokio::sync::watch::Sender<Option<UpdateOrder>>,
     /// 아직 붙지 않은 SSL VPN 자동 연결(엔진 ID별).
     vpn_auto: Mutex<HashMap<String, vpn_auto::Pending>>,
     /// 사용자 라우팅 규칙과 그 파일.
@@ -370,8 +372,23 @@ impl Agent {
             rt: tokio::sync::Mutex::new(Runtime::default()),
             shared: Arc::new(Mutex::new(Shared::new(phase, last_error))),
             ts_spawner: Mutex::new(None),
+            update_signal: tokio::sync::watch::channel(None).0,
             vpn_auto: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub fn config(&self) -> &AgentConfig {
+        &self.cfg
+    }
+
+    /// 맵으로 온 중앙 배포 신호. 바뀔 때마다 깨어난다.
+    pub fn update_signal(&self) -> tokio::sync::watch::Receiver<Option<UpdateOrder>> {
+        self.update_signal.subscribe()
+    }
+
+    pub(crate) async fn report_update(&self, r: &UpdateReport) -> anyhow::Result<Option<UpdateOrder>> {
+        let token = self.secret_string(DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다"))?;
+        Ok(self.control.report_update(&token, r).await?.order)
     }
 
     /// 출구 노드 OS 규칙 적용기(`mesh_gateway::native()`)를 넣는다. 다음에 어댑터를 만들 때부터 쓴다.
@@ -860,6 +877,11 @@ async fn map_loop(agent: Arc<Agent>, token: String, engine: Arc<Engine>) {
                 }
                 since = map.version;
                 engine.apply_netmap(&map);
+                agent.update_signal.send_if_modified(|v| {
+                    let changed = *v != map.update;
+                    v.clone_from(&map.update);
+                    changed
+                });
                 backoff.reset();
                 let mut sh = agent.shared.lock().unwrap();
                 sh.phase = Phase::Connected;

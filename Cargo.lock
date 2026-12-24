@@ -4332,6 +4332,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "base64 0.22.1",
  "boringtun",
  "core-foundation 0.10.1",
@@ -4344,6 +4345,7 @@ dependencies = [
  "libc",
  "mesh-gateway",
  "mesh-proto",
+ "mesh-update",
  "mesh-vault",
  "platform",
  "rcgen 0.13.2",
@@ -4410,6 +4412,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror 1.0.69",
  "tokio",
  "tower",

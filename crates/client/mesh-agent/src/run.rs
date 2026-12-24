@@ -71,8 +71,22 @@ pub async fn run_until(shutdown: impl Future<Output = ()>) -> anyhow::Result<()>
     // 자동 연결을 켠 SSL VPN 프로필. 뒤에서 연결한다.
     agent.vpn_autostart().await;
 
+    let updater = crate::updater::default_dir()
+        .and_then(|dir| crate::updater::Updater::new(agent.clone(), crate::updater::native(), mesh_update::release_keys(), env!("CARGO_PKG_VERSION"), dir))
+        .map(|u| tokio::spawn(u.run()));
+    if let Err(e) = &updater {
+        tracing::warn!(error = %e, "자동 업데이트를 시작하지 못했습니다");
+    }
+    #[cfg(windows)]
+    let user_app = tokio::spawn(crate::user_app::watch());
+
     shutdown.await;
     tracing::info!("종료합니다");
+    if let Ok(t) = updater {
+        t.abort();
+    }
+    #[cfg(windows)]
+    user_app.abort();
     ipc.abort();
     agent.shutdown().await;
     #[cfg(unix)]

@@ -260,6 +260,44 @@ export interface ConsoleDevice {
   router_of: string[];
 }
 
+/** 서버에 올려 둔 서명된 업데이트. 서명은 기기가 확인한다. */
+export interface AvailableUpdate { os: Os; channel: string; version: string; published_at: number; expired: boolean; notes: string }
+
+export interface NewRollout {
+  os: Os;
+  channel: string;
+  version: string;
+  /** 비우면 그 OS·채널의 모든 기기 */
+  device_ids: DeviceId[];
+  spread_secs: number;
+}
+
+export interface Rollout extends NewRollout {
+  id: number;
+  created_by: string;
+  created_at: number;
+  stopped_by: string | null;
+  stopped_at: number | null;
+  /** 진행 중인 배포만 */
+  counts?: { total: number; pending: number; in_progress: number; done: number; failed: number } | null;
+}
+
+export type UpdateState = 'idle' | 'waiting' | 'downloading' | 'installing' | 'installed' | 'failed' | 'disabled' | 'unknown';
+
+export interface DeviceUpdateView {
+  device_id: DeviceId;
+  name: string;
+  os: Os;
+  online: boolean;
+  version: string;
+  /** 보고한 적이 없으면 null: 중앙 배포를 모르는 옛 agent */
+  update: { agent_version: string; channel: string; state: UpdateState; rollout_id: number | null; detail: string; updated_at: number } | null;
+  rollout_id: number | null;
+  progress: 'pending' | 'in_progress' | 'done' | 'failed' | null;
+}
+
+export interface UpdatesOverview { available: AvailableUpdate[]; rollouts: Rollout[]; devices: DeviceUpdateView[] }
+
 export interface SummaryEgressNode {
   id: string;
   device: DeviceId;
