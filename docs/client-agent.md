@@ -73,11 +73,11 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 
 | 요청 | 필요 역할 | 응답 `data` |
 |---|---|---|
-| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `last_error`(자동 연결을 포함해 연결을 시작하지 못한 이유도 남는다), 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
+| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `owner_sub`(이 기기를 등록한 사용자. 맵을 받기 전이거나 태그 기기면 `null`), `last_error`(자동 연결을 포함해 연결을 시작하지 못한 이유도 남는다), 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
 | `{"cmd":"routes"}` | viewer | 설치할 OS 경로(`tun`/`blackhole`), 아직 적용 못 한 경로(`pending`), 출구 경로표 |
 | `{"cmd":"whereis","ip":"203.0.113.7"}` | viewer | `destination`(`self_addr`/`mesh`/`egress`/`subnet`/`direct`, 출구면 규칙 ID·동작·장애 여부·출구 이름), 맞는 OS 경로 |
 | `{"cmd":"connect"}` / `{"cmd":"disconnect"}` | operator | `{}` |
-| `{"cmd":"login","token":"<SSO access token>","hostname":"<기기 이름, 선택>"}` | operator | 등록 후 연결한 상태(`status`와 같음). `hostname`이 없거나 비면 OS 호스트 이름을 쓴다(`sumunjang-app`의 첫 실행에서 사용자가 정한 이름을 넘긴다) |
+| `{"cmd":"login","token":"<SSO access token>","hostname":"<기기 이름, 선택>"}` | operator | 등록 후 연결한 상태(`status`와 같음). `hostname`이 없거나 비면 OS 호스트 이름을 쓴다(`sumunjang-app`의 첫 실행에서 사용자가 정한 이름을 넘긴다). 기기 키가 다른 사용자의 것이면 새 키로 등록하고 예전 등록을 푼다 |
 | `{"cmd":"logout"}` | operator | `{}` (서버에 알리고 비밀·상태 파일을 지운다) |
 | `{"cmd":"wg_list"}` | viewer | `items[]`: `profile`(이름, 순서, 주소, DNS, 피어 공개키·AllowedIPs·엔드포인트, 규칙표 접두사 `routes`, 경고. **비밀 없음**), `connected`, `status`(연결 중이면 피어별 핸드셰이크·바이트, 버린 패킷 수) |
 | `{"cmd":"wg_import","name":"office","conf":"<.conf 텍스트>","options":{"allow_default_route":false,"routes":[]}}` | operator | `{profile, connected}`. `options`는 생략 가능. 같은 이름이면 바꾸고, 연결 중이었으면 다시 연결한다. 0/0 처리는 8.2 |

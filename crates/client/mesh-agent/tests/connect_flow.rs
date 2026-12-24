@@ -298,3 +298,70 @@ async fn connect_failure_is_reported_in_status() {
     assert_eq!(agent.status().await.last_error, None);
     agent.disconnect().await;
 }
+
+/// 기기 키를 계정에 묶는 서버.
+#[derive(Default)]
+struct OwnedKeys {
+    owners: Mutex<Vec<(NodeKey, String)>>,
+    logged_out: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl ControlApi for OwnedKeys {
+    async fn register(&self, sso: &str, req: &RegisterRequest) -> Result<RegisterResponse, ControlError> {
+        let mut owners = self.owners.lock().unwrap();
+        if sso == "blocked" {
+            return Err(ControlError::Api { status: 403, code: "forbidden".into(), message: "막힌 사용자".into() });
+        }
+        match owners.iter().find(|(k, _)| *k == req.node_key) {
+            Some((_, o)) if o != sso => return Err(ControlError::Api { status: 409, code: "node_key_in_use".into(), message: "다른 사용자의 키".into() }),
+            Some(_) => {}
+            None => owners.push((req.node_key, sso.into())),
+        }
+        Ok(RegisterResponse {
+            device_id: format!("dev-{sso}"),
+            name: "pc".into(),
+            addresses: vec!["100.64.0.1/32".parse().unwrap()],
+            device_token: format!("tok-{sso}"),
+            key_expiry: 0,
+        })
+    }
+    async fn map(&self, _: &str, _: u64, _: u32) -> Result<Option<NetMap>, ControlError> {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Ok(None)
+    }
+    async fn endpoints(&self, _: &str, _: &EndpointUpdate) -> Result<(), ControlError> {
+        Ok(())
+    }
+    async fn logout(&self, token: &str) -> Result<(), ControlError> {
+        self.logged_out.lock().unwrap().push(token.into());
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_account_registers_with_a_new_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = AgentConfig { server_url: "https://mesh.example.com".into(), state_dir: tmp.path().to_path_buf(), listen_port: 0, ..Default::default() };
+    let control = Arc::new(OwnedKeys::default());
+    let secrets = Arc::new(MemorySecretStore::default());
+    let agent = Agent::new(cfg, FakePlatform::new(), control.clone(), secrets.clone());
+    let key = || secrets.get(NODE_PRIVATE_KEY).unwrap().unwrap();
+
+    agent.login("admin").await.unwrap();
+    let first = key();
+    agent.login("admin").await.unwrap();
+    assert_eq!(key(), first, "같은 계정이면 키를 그대로 쓴다");
+    assert!(control.logged_out.lock().unwrap().is_empty());
+
+    // 등록하지 못하면 예전 등록을 건드리지 않는다.
+    assert!(agent.login("blocked").await.is_err());
+    assert_eq!((key(), secrets.get(DEVICE_TOKEN).unwrap().unwrap()), (first.clone(), b"tok-admin".to_vec()));
+
+    let st = agent.login("thhan").await.unwrap();
+    assert_eq!(st.device_id, "dev-thhan");
+    assert_ne!(key(), first);
+    assert_eq!(secrets.get(DEVICE_TOKEN).unwrap().unwrap(), b"tok-thhan");
+    assert_eq!(*control.logged_out.lock().unwrap(), ["tok-admin"], "예전 계정의 등록을 푼다");
+    agent.disconnect().await;
+}

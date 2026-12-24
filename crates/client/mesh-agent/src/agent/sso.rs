@@ -113,7 +113,7 @@ impl Gate {
         self.map.lock().unwrap().is_some()
     }
 
-    fn my_sub(&self) -> Option<String> {
+    pub(super) fn my_sub(&self) -> Option<String> {
         self.map.lock().unwrap().as_ref().and_then(|(me, _)| user_of(me).map(str::to_owned))
     }
 
