@@ -10,19 +10,26 @@
 //!   허용할 때만 카탈로그에 넣는다. 그래서 카탈로그와 실제 통신 가능 여부가 어긋나지 않는다.
 //! - 기본 거부: 정책 결과가 없거나(목록에 없는 기기, 비활성 사용자) 규칙에 맞지 않으면 넣지 않는다.
 //!
+//! - 같은 사용자의 장비가 원격 호스트를 켰다고 보고했으면 Service가 없어도 후보에 넣는다. 판정은 같다.
+//!
+//! 비밀번호 없는 원격 로그인의 허가는 [`login`]에 있다.
+//!
 //! 다른 서버 모듈에 의존하지 않는다. 기기 인증과 기기 목록은 [`DeskBackend`], 정책은
 //! [`PolicyProvider`], 기준정보는 [`SnapshotSource`]로 받고, 조립은 `apps/sumunjang-server`가 한다.
+
+pub mod login;
 
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use mesh_proto::control::{error_codes, ApiError, DeviceId};
 use mesh_proto::desk::{DeskCatalog, DeskMethod, DeskTarget};
 use mesh_proto::directory::{DirectorySnapshot, ServiceHost, SnapshotSource};
 use mesh_proto::policy::{CompiledPolicy, DeviceInfo, PolicyProvider, Proto};
-use std::collections::BTreeSet;
+use mesh_proto::remote::RemoteHostReport;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -33,9 +40,17 @@ pub fn catalog(
     devices: &[DeviceInfo],
     caller: &str,
     policy: &dyn PolicyProvider,
+    remote_host: &dyn Fn(&str) -> Option<RemoteHostReport>,
 ) -> Option<DeskCatalog> {
     let me = devices.iter().find(|d| d.device_id == caller)?;
     let my_addrs: Vec<IpAddr> = me.addresses.iter().map(|n| n.addr()).collect();
+    let own = |d: &DeviceInfo| d.device_id != me.device_id && d.user_sub.is_some() && d.user_sub == me.user_sub;
+    // 내 장비 가운데 원격 호스트를 켠 것.
+    let hosts: BTreeMap<&str, (&DeviceInfo, RemoteHostReport)> = devices
+        .iter()
+        .filter(|d| own(d))
+        .filter_map(|d| Some((d.device_id.as_str(), (d, remote_host(&d.device_id).filter(|h| h.enabled)?))))
+        .collect();
     let mut seen = BTreeSet::new();
     let mut targets = Vec::new();
 
@@ -63,6 +78,10 @@ pub fn catalog(
         if !seen.insert((svc.id.clone(), address, svc.port)) {
             continue;
         }
+        let mine = device_id.is_some() && own(host);
+        let sso = mine
+            && method == DeskMethod::SumunjangRemote
+            && hosts.get(host.device_id.as_str()).is_some_and(|(_, h)| h.sso && h.port == svc.port);
         targets.push(DeskTarget {
             service_id: svc.id.clone(),
             name: if svc.name.is_empty() { host.name.clone() } else { svc.name.clone() },
@@ -75,6 +94,30 @@ pub fn catalog(
             os: Some(host.os),
             online: host.online,
             description: svc.description.clone(),
+            own: mine,
+            sso,
+        });
+    }
+    for (d, h) in hosts.values() {
+        let Some(address) = primary_address(d) else { continue };
+        let listed = targets.iter().any(|t| t.method == DeskMethod::SumunjangRemote && t.address == address && t.port == h.port);
+        if listed || !allows(&policy.compile_for(d, devices), &my_addrs, address, Proto::Tcp, h.port) {
+            continue;
+        }
+        targets.push(DeskTarget {
+            service_id: String::new(),
+            name: d.name.clone(),
+            method: DeskMethod::SumunjangRemote,
+            address,
+            port: h.port,
+            proto: Proto::Tcp,
+            device_id: Some(d.device_id.clone()),
+            device_name: d.name.clone(),
+            os: Some(d.os),
+            online: d.online,
+            description: String::new(),
+            own: true,
+            sso: h.sso,
         });
     }
     targets.sort_by(|a, b| (&a.name, a.method, &a.service_id).cmp(&(&b.name, b.method, &b.service_id)));
@@ -128,6 +171,12 @@ pub trait DeskBackend: Send + Sync + 'static {
     fn authenticate(&self, device_token: &str) -> Result<DeviceId, DeskAuthError>;
     /// 등록된 활성 기기 전부(정책 계산 입력과 같은 목록).
     fn devices(&self) -> Vec<DeviceInfo>;
+    /// SSO access token → 사용자 `sub`. **수문장 앱에 발급한 토큰만** 받는다(다른 앱의 토큰으로 PC를 열 수 없게).
+    fn authenticate_user(&self, access_token: &str) -> Result<String, DeskAuthError>;
+    /// 기기가 마지막으로 보고한 원격 호스트 상태.
+    fn remote_host(&self, device_id: &str) -> Option<RemoteHostReport>;
+    /// 원격 로그인 감사 기록. `event`는 `issued`·`redeemed`·`refused`.
+    fn audit(&self, event: &str, reason: &str, user_sub: &str, from_device: &str, to_device: &str);
 }
 
 #[derive(Clone)]
@@ -135,11 +184,16 @@ pub struct DeskState {
     pub backend: Arc<dyn DeskBackend>,
     pub snapshot: Arc<dyn SnapshotSource>,
     pub policy: Arc<dyn PolicyProvider>,
+    pub grants: Arc<login::Grants>,
 }
 
-/// `GET /api/v1/me/desk`. 기기 토큰(`Authorization: Bearer`)으로 부른다.
+/// `GET /api/v1/me/desk`(기기 토큰)와 원격 로그인 허가의 발급(SSO access token)·사용(기기 토큰).
 pub fn router(state: DeskState) -> Router {
-    Router::new().route(mesh_proto::paths::ME_DESK, get(me_desk)).with_state(state)
+    Router::new()
+        .route(mesh_proto::paths::ME_DESK, get(me_desk))
+        .route(mesh_proto::paths::REMOTE_GRANTS, post(login::grant))
+        .route(mesh_proto::paths::REMOTE_REDEEM, post(login::redeem))
+        .with_state(state)
 }
 
 fn api_error(status: u16, code: &str, message: &str) -> Response {
@@ -147,14 +201,17 @@ fn api_error(status: u16, code: &str, message: &str) -> Response {
     (status, Json(ApiError { code: code.to_string(), message: message.to_string() })).into_response()
 }
 
-async fn me_desk(State(s): State<DeskState>, headers: HeaderMap) -> Response {
-    let Some(token) = headers
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
         .map(str::trim)
         .filter(|t| !t.is_empty())
-    else {
+}
+
+async fn me_desk(State(s): State<DeskState>, headers: HeaderMap) -> Response {
+    let Some(token) = bearer(&headers) else {
         return api_error(401, error_codes::UNAUTHORIZED, "Bearer 토큰이 필요합니다");
     };
     let id = match s.backend.authenticate(token) {
@@ -163,7 +220,7 @@ async fn me_desk(State(s): State<DeskState>, headers: HeaderMap) -> Response {
     };
     let devices = s.backend.devices();
     let snap = s.snapshot.snapshot();
-    match catalog(&snap, &devices, &id, s.policy.as_ref()) {
+    match catalog(&snap, &devices, &id, s.policy.as_ref(), &|d| s.backend.remote_host(d)) {
         Some(c) => {
             let mut res = Json(c).into_response();
             // 정책이 바뀌면 내용이 달라진다. 중간 캐시에 남기지 않는다.

@@ -311,6 +311,7 @@ sequenceDiagram
 ### 3.7 원격 데스크톱 `mesh-desk` (카탈로그)
 
 - **범위**: RustDesk는 **서버(hbbs/hbbr)와 클라이언트 연동 모두** 범위 밖이다. RustDesk 프로토콜 구현, `mesh-agent`의 RustDesk 설정, 21118 포트 정책, 외부 RustDesk 실행을 하지 않는다.
+- **내 장비끼리는 자동**: 같은 사용자의 장비는 원격 접속을 켠 PC의 원격 포트에 규칙 없이 닿는다(설정 `control.auto_remote`로 끔). PC에서 따로 켜면 비밀번호 없이 화면이 열린다([remote-sso-login.md](remote-sso-login.md)).
 - **원격 데스크톱 수단**: Sumunjang Remote(`term-remote`), RDP(IronRDP), VNC를 메시 위에서 쓴다 (4.4).
 - **`mesh-desk`**는 서버 쪽 작은 모듈이다.
   - 사용자가 접속할 수 있는 원격 데스크톱 대상 목록(카탈로그)과 기기별 연결 정보(메시 IP, 수단, 포트)를 계산해 `GET /api/v1/me/desk`로 준다.
@@ -364,10 +365,11 @@ sequenceDiagram
 | API | 내용 |
 |---|---|
 | `GET /api/v1/me/profile` | 사용자, 그룹, 내 기기, 서버 설정 |
-| `GET /api/v1/me/catalog` | 내가 접근할 수 있는 **관리 연결** 목록. 서비스와 접근 규칙에서 계산한다 |
-| `GET /api/v1/me/desk` | 내가 접속할 수 있는 원격 데스크톱 대상(기기, 메시 IP, 수단: Sumunjang Remote/RDP/VNC) |
+| `GET /api/v1/me/desk` | 내가 접속할 수 있는 원격 데스크톱 대상(기기, 메시 IP, 수단: Sumunjang Remote/RDP/VNC). 앱의 관리 연결 목록이며, 원격 접속을 켠 내 장비도 자동으로 들어간다. 기기 토큰이 필요해 `mesh-agent`가 받아 앱에 준다(IPC `desk`) |
+| `POST /api/v1/me/remote/grants` | 내 PC에 비밀번호 없이 들어갈 60초 일회용 허가. SSO access token([remote-sso-login.md](remote-sso-login.md)) |
 | `GET`·`PUT /api/v1/me/prefs/{kind}` | 사용자별 개인 설정(`mesh-prefs`). `kind`: `term_connections`(개인 원격접속 연결), `vpn_profiles`(VPN 프로필 설정), `routes`(내 라우팅 규칙). SSO access token으로 부르고, 비활성 사용자는 403. 쓰기는 `base_revision`이 지금 판과 같을 때만(다르면 409와 지금 문서). 비밀처럼 보이는 키(password, secret, private_key, token 등)에 값이 있으면 400. 문서 하나 256 KiB까지 |
 | `GET /api/v1/updates/{os}/{channel}` | 서명된 업데이트 정보 |
+| `POST /api/v1/mesh/remote-host`, `…/remote-host/redeem` | 대상 PC의 agent가 원격 호스트 상태를 보고하고, 받은 허가를 쓴다. 기기 토큰 |
 | `POST /api/v1/mesh/update` | 기기의 버전·업데이트 상태 보고 → 지금 따라야 할 배포 |
 | `GET /api/v1/events` (SSE) | 카탈로그와 정책 변경 알림 |
 

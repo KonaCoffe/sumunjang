@@ -1,13 +1,15 @@
 <script lang="ts">
-  // 감사 로그 두 가지를 탭으로 나눈다.
+  // 감사 로그를 탭으로 나눈다.
   // - 기준정보(GET /directory/audit): 새 세대가 오면 다시 읽는다.
+  // - 원격 접속(GET /console/remote-audit): 비밀번호 없는 원격 로그인.
   // - SSO(GET /api/admin/audit, mesh-identity): 로그인·관리 동작. SsoAudit가 서버 쪽 필터·페이지로 읽는다.
   import { DataTable, ErrorState, Loading, Select, Tabs, TextInput, absTime, relTime, t, type Column } from '@sumunjang/ui-shared';
   import { navigate } from '../lib/router.svelte';
+  import RemoteAudit from '../components/RemoteAudit.svelte';
   import SsoAudit from '../components/SsoAudit.svelte';
 
   let { params }: { params: Record<string, string> } = $props();
-  const tab = $derived(params.tab === 'sso' ? 'sso' : 'directory');
+  const tab = $derived(params.tab === 'sso' || params.tab === 'remote' ? params.tab : 'directory');
   import { api, pageAll } from '../lib/api';
   import type { AuditEntry } from '../lib/api/types';
   import { onLive } from '../lib/live.svelte';
@@ -44,11 +46,13 @@
 
 <div class="page">
   <div class="page-head"><div><h1>{t('nav.audit')}</h1><p class="lead">{t('audit.lead')}</p></div></div>
-  <Tabs label={t('nav.audit')} selected={tab} onchange={(id) => navigate(id === 'sso' ? '/audit/sso' : '/audit', { replace: true })}
-    tabs={[{ id: 'directory', label: t('audit.tab.directory') }, { id: 'sso', label: t('audit.tab.sso') }]}>
+  <Tabs label={t('nav.audit')} selected={tab} onchange={(id) => navigate(id === 'directory' ? '/audit' : `/audit/${id}`, { replace: true })}
+    tabs={[{ id: 'directory', label: t('audit.tab.directory') }, { id: 'sso', label: t('audit.tab.sso') }, { id: 'remote', label: t('audit.tab.remote') }]}>
   {#snippet children(sel)}
   {#if sel === 'sso'}
   <SsoAudit />
+  {:else if sel === 'remote'}
+  <RemoteAudit />
   {:else}
   <div class="filters" role="search">
     <div class="grow"><TextInput label={t('audit.search')} hideLabel type="search" placeholder={t('audit.searchPh')} bind:value={q} /></div>

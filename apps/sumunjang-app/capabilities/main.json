@@ -70,6 +70,9 @@
     "allow-vpn-set-secrets",
     "allow-vpn-dismiss-synced",
     "allow-remote-host-get",
-    "allow-remote-host-set"
+    "allow-remote-host-set",
+    "allow-remote-host-sso",
+    "allow-remote-host-forget",
+    "allow-sumunjang-open-own"
   ]
 }

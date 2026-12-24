@@ -3,6 +3,8 @@
 use async_trait::async_trait;
 use mesh_proto::control::{error_codes, ApiError, EndpointUpdate, NetMap, RegisterRequest, RegisterResponse};
 use mesh_proto::paths;
+use mesh_proto::desk::DeskCatalog;
+use mesh_proto::remote::{RedeemRequest, RemoteHostReport};
 use mesh_proto::update::{UpdateReply, UpdateReport};
 use std::time::Duration;
 
@@ -52,6 +54,18 @@ pub trait ControlApi: Send + Sync {
     /// 업데이트 상태를 보고하고 지금 따라야 할 배포를 받는다. 이 기능이 없는 서버면 배포도 없다.
     async fn report_update(&self, _device_token: &str, _report: &UpdateReport) -> Result<UpdateReply, ControlError> {
         Ok(UpdateReply::default())
+    }
+    /// 이 기기의 원격 호스트 상태를 알린다.
+    async fn report_remote_host(&self, _device_token: &str, _report: &RemoteHostReport) -> Result<(), ControlError> {
+        Err(ControlError::Config("지원하지 않습니다".into()))
+    }
+    /// 원격 로그인 허가를 한 번 쓴다. `Ok`일 때만 허용이다.
+    async fn redeem_grant(&self, _device_token: &str, _req: &RedeemRequest) -> Result<(), ControlError> {
+        Err(ControlError::Config("지원하지 않습니다".into()))
+    }
+    /// 이 기기에서 접속할 수 있는 원격 대상.
+    async fn desk(&self, _device_token: &str) -> Result<DeskCatalog, ControlError> {
+        Err(ControlError::Config("지원하지 않습니다".into()))
     }
     async fn logout(&self, device_token: &str) -> Result<(), ControlError>;
 }
@@ -155,6 +169,28 @@ impl ControlApi for HttpControl {
         if matches!(resp.status().as_u16(), 404 | 405) {
             return Ok(UpdateReply::default()); // 이 기능이 없는 옛 서버
         }
+        Self::check(resp).await?.json().await.map_err(transport)
+    }
+
+    async fn report_remote_host(&self, device_token: &str, report: &RemoteHostReport) -> Result<(), ControlError> {
+        let req = self.http.post(format!("{}{}", self.base, paths::REMOTE_HOST)).bearer_auth(device_token);
+        let resp = req.timeout(Duration::from_secs(15)).json(report).send().await.map_err(transport)?;
+        Self::check(resp).await.map(drop)
+    }
+
+    async fn redeem_grant(&self, device_token: &str, body: &RedeemRequest) -> Result<(), ControlError> {
+        let req = self.http.post(format!("{}{}", self.base, paths::REMOTE_REDEEM)).bearer_auth(device_token);
+        let resp = req.timeout(Duration::from_secs(5)).json(body).send().await.map_err(transport)?;
+        // 이 경로를 모르는 서버나 앞단 프록시가 200으로 다른 내용을 줄 수 있다. 약속한 204만 허용으로 본다.
+        match Self::check(resp).await?.status() {
+            reqwest::StatusCode::NO_CONTENT => Ok(()),
+            s => Err(ControlError::Transport(format!("예상하지 못한 응답: {s}"))),
+        }
+    }
+
+    async fn desk(&self, device_token: &str) -> Result<DeskCatalog, ControlError> {
+        let req = self.http.get(format!("{}{}", self.base, paths::ME_DESK)).bearer_auth(device_token);
+        let resp = req.timeout(Duration::from_secs(15)).send().await.map_err(transport)?;
         Self::check(resp).await?.json().await.map_err(transport)
     }
 

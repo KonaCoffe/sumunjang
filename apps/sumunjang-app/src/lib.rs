@@ -15,6 +15,7 @@ pub mod clipboard;
 pub mod sumunjang;
 pub mod ole_drag;
 pub mod os;
+pub mod own_pc;
 pub mod prefs_sync;
 #[cfg(feature = "rdp")]
 pub mod rdp;

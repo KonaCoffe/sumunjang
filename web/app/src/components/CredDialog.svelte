@@ -8,11 +8,14 @@
     open = $bindable(false),
     node,
     notice = null,
+    once = false,
     onsubmit,
   }: {
     open?: boolean;
     node: Node | null;
     notice?: string | null;
+    /** 내 PC에 처음 접속할 때: 한 번만 쓰고 저장하지 않는다. */
+    once?: boolean;
     onsubmit: (c: { password: string; passphrase: string; save: boolean }) => void;
   } = $props();
 
@@ -30,7 +33,7 @@
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
-    const c = { password, passphrase, save };
+    const c = { password, passphrase, save: save && !once };
     password = '';
     passphrase = '';
     open = false;
@@ -46,8 +49,12 @@
     {:else}
       <TextInput label={t('cred.password')} type="password" bind:value={password} autocomplete="off" />
     {/if}
-    <Toggle label={t('cred.save')} bind:checked={save} />
-    <p class="small muted">{t('cred.saveHint')}</p>
+    {#if once}
+      <p class="small muted">{t('cred.onceHint')}</p>
+    {:else}
+      <Toggle label={t('cred.save')} bind:checked={save} />
+      <p class="small muted">{t('cred.saveHint')}</p>
+    {/if}
   </form>
   {#snippet footer()}
     <Button onclick={() => (open = false)}>{t('common.cancel')}</Button>

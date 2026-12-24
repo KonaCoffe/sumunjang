@@ -64,6 +64,7 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         rdp_input,
         rdp_resize,
         sumunjang_open,
+        sumunjang_open_own,
         sumunjang_input,
         sumunjang_resize,
         sumunjang_close,
@@ -78,6 +79,8 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         autostart_set,
         remote_host_get,
         remote_host_set,
+        remote_host_sso,
+        remote_host_forget,
         vpn_import_synced,
         vpn_set_secrets,
         vpn_dismiss_synced,
@@ -723,24 +726,11 @@ fn fs_reveal(path: String) -> CmdResult<()> {
     r.map(|_| ()).map_err(|e| format!("폴더를 열지 못했습니다: {e}"))
 }
 
-/// 관리 연결 카탈로그를 서버에서 다시 받는다.
+/// 이 기기에서 접속할 수 있는 원격 대상을 다시 받는다. 기기 토큰은 agent만 가지므로 agent가 받아 준다.
 async fn load_catalog(state: &AppState) -> TreeView {
-    let server = state.settings.read().unwrap().server_url.clone();
-    let result: Result<term_model::Node, String> = async {
-        let token = access_token(state).await?;
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(err)?;
-        let r = http.get(format!("{server}/api/v1/me/catalog")).bearer_auth(token).send().await.map_err(|e| format!("카탈로그를 받지 못했습니다: {e}"))?;
-        match r.status().as_u16() {
-            200 => r.json::<term_model::Node>().await.map_err(|e| format!("카탈로그 형식 오류: {e}")),
-            404 => Err("서버가 아직 관리 연결 카탈로그를 제공하지 않습니다".into()),
-            401 | 403 => Err("관리 연결을 볼 권한이 없습니다".into()),
-            s => Err(format!("카탈로그를 받지 못했습니다(HTTP {s})")),
-        }
-    }
-    .await;
-    match result {
-        Ok(root) => state.term.set_managed(Some(root), None),
-        Err(note) => state.term.set_managed(None, Some(note)),
+    match state.agent.call(Request::Desk).await.map_err(link_err).and_then(|v| serde_json::from_value(v).map_err(|e| format!("목록 형식 오류: {e}"))) {
+        Ok(c) => state.term.set_catalog(c),
+        Err(e) => state.term.set_managed(None, Some(format!("목록을 받지 못했습니다: {e}"))),
     }
     state.term.tree()
 }
@@ -772,6 +762,28 @@ async fn sumunjang_open(
     let (stream, title) = state.term.open_remote(&node_id, creds).await.map_err(err)?;
     // SSH 인증이 끝났으므로 저장한다.
     remember_creds(&state, &node_id, &keep, use_saved, save.unwrap_or(false));
+    let sink = crate::desktop::ChannelFrames { frames: on_frame, events: on_event };
+    let sid = state.sumunjang.start(stream, width, height, Box::new(sink));
+    Ok(Opened { sid, kind: crate::term::OpenKind::Terminal, title })
+}
+
+/// 내 PC에 SSO 로그인으로 접속한다(비밀번호 없음). `password`는 이 장비로 처음 접속할 때 한 번만 쓰고 저장하지 않는다.
+#[tauri::command]
+async fn sumunjang_open_own(
+    state: State<'_, AppState>,
+    node_id: String,
+    password: Option<String>,
+    width: u32,
+    height: u32,
+    on_frame: Channel<InvokeResponseBody>,
+    on_event: Channel<SessionEvent>,
+) -> CmdResult<Opened> {
+    let (to, title) = state.term.own_pc(&node_id).ok_or("비밀번호 없이 접속할 수 있는 내 PC가 아닙니다. 목록을 새로 받으세요")?;
+    let token = access_token(&state).await?;
+    let status = state.agent.call(Request::Status).await.map_err(link_err)?;
+    let from = status["device_id"].as_str().filter(|d| !d.is_empty()).ok_or("이 기기가 등록되지 않았습니다")?.to_owned();
+    let server = state.settings.read().unwrap().server_url.clone();
+    let stream = crate::own_pc::open(state.term.remote(), &server, &token, from, to, &password.unwrap_or_default()).await?;
     let sink = crate::desktop::ChannelFrames { frames: on_frame, events: on_event };
     let sid = state.sumunjang.start(stream, width, height, Box::new(sink));
     Ok(Opened { sid, kind: crate::term::OpenKind::Terminal, title })
@@ -975,6 +987,20 @@ async fn remote_host_set(
         RhOp::Disable
     };
     state.agent.call(Request::RemoteHost { op }).await.map(with_default_owner).map_err(link_err)
+}
+
+/// 내 다른 장비가 비밀번호 없이 이 PC에 접속하는 것을 허용하거나 막는다. agent가 관리자 연결에만 허락한다.
+#[tauri::command]
+async fn remote_host_sso(state: State<'_, AppState>, enabled: bool) -> CmdResult<serde_json::Value> {
+    use mesh_agent::agent::remote_host::RhOp;
+    state.agent.call(Request::RemoteHost { op: RhOp::SetSso { enabled } }).await.map(with_default_owner).map_err(link_err)
+}
+
+/// 비밀번호 없이 들어오던 장비를 뺀다.
+#[tauri::command]
+async fn remote_host_forget(state: State<'_, AppState>, node_key: String) -> CmdResult<serde_json::Value> {
+    use mesh_agent::agent::remote_host::RhOp;
+    state.agent.call(Request::RemoteHost { op: RhOp::Forget { node_key } }).await.map(with_default_owner).map_err(link_err)
 }
 
 /// 앱을 쓰는 이 Windows 사용자. 이름만 넘기면 로컬 계정(`.\name`)으로 보아 도메인 계정이 로그인하지 못하므로 `DOMAIN\name`으로 쓴다.

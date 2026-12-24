@@ -21,6 +21,7 @@
   // 첫 실행을 마쳤어도 agent가 기기 키를 잃었거나(재설치 등) 기기 인증이 거부되면 로그인 화면으로 돌아가 다시 등록한다.
   const reRegister = $derived(onboarded && needsRegistration(app.status));
   const pv = $derived(phaseView(app.status));
+  const visitors = $derived((app.status?.data?.remote_sessions ?? []).map((s) => s.name).join(', '));
   const isMac = $derived(app.info?.os === 'macos');
 
   $effect(() => {
@@ -69,6 +70,9 @@
         {/each}
       </ul>
       <div class="foot">
+        {#if visitors}
+          <span title={t('app.visitors', { names: visitors })}><StatusBadge kind="warn" subtle>{layout.navCollapsed ? '!' : t('app.visitors', { names: visitors })}</StatusBadge></span>
+        {/if}
         {#if layout.navCollapsed}
           <span class="pdot {pv.kind}" title={t(pv.label)} role="img" aria-label={t(pv.label)}></span>
         {:else}

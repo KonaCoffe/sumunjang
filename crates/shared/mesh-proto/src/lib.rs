@@ -22,6 +22,7 @@ pub mod keys;
 pub mod policy;
 pub mod prefs;
 pub mod relay;
+pub mod remote;
 pub mod update;
 
 /// 제어 프로토콜 버전. 등록 요청에 실어 보내고, 서버는 지원하지 않는 버전을 거절한다.
@@ -35,6 +36,12 @@ pub mod paths {
     /// 업데이트 상태 보고와 배포 신호 확인. 기기 토큰으로 부른다.
     pub const UPDATE: &str = "/api/v1/mesh/update";
     pub const LOGOUT: &str = "/api/v1/mesh/logout";
+    /// 원격 호스트 상태 보고([`crate::remote::RemoteHostReport`], 기기 토큰).
+    pub const REMOTE_HOST: &str = "/api/v1/mesh/remote-host";
+    /// 원격 로그인 허가를 한 번 쓴다([`crate::remote::RedeemRequest`], 기기 토큰).
+    pub const REMOTE_REDEEM: &str = "/api/v1/mesh/remote-host/redeem";
+    /// 원격 로그인 허가를 받는다([`crate::remote::GrantRequest`], SSO access token).
+    pub const REMOTE_GRANTS: &str = "/api/v1/me/remote/grants";
     /// 중계: TLS 위 WebSocket(바이너리 메시지 하나 = [`crate::relay::Frame`] 하나).
     pub const RELAY: &str = "/api/v1/mesh/relay";
     /// 원격 데스크톱 카탈로그. 기기 토큰으로 부른다.

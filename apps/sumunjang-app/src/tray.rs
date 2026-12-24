@@ -72,6 +72,9 @@ pub fn tray_state(data: &Option<serde_json::Value>, error: Option<&str>) -> Tray
     } else {
         format!("출구: {rules}개 규칙")
     };
+    // 이 PC 화면에 누가 들어와 있으면 창을 닫아 두었어도 알 수 있게 아이콘 설명과 첫 줄에 보인다.
+    let who: Vec<&str> = v["remote_sessions"].as_array().into_iter().flatten().filter_map(|s| s["name"].as_str()).collect();
+    let status = if who.is_empty() { status } else { format!("{status} · 원격 접속 중: {}", who.join(", ")) };
     TrayState {
         icon,
         status,
@@ -172,6 +175,9 @@ mod tests {
         let s = tray_state(&Some(json!({"phase": "disconnected", "addresses": []})), None);
         assert_eq!((s.icon, s.toggle.as_str(), s.toggle_enabled), (Icon::Disconnected, "연결", true));
         assert_eq!(s.egress, "출구: 규칙 없음");
+
+        let s = tray_state(&Some(json!({"phase": "connected", "addresses": [], "remote_sessions": [{"name": "han-mac", "since": 1}]})), None);
+        assert!(s.status.ends_with("원격 접속 중: han-mac"), "{}", s.status);
 
         let s = tray_state(&Some(json!({"phase": "logged_out"})), None);
         assert_eq!((s.icon, s.toggle_enabled), (Icon::Warn, false));

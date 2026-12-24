@@ -40,6 +40,7 @@ const COMMANDS: &[&str] = &[
     "rdp_input",
     "rdp_resize",
     "sumunjang_open",
+    "sumunjang_open_own",
     "sumunjang_input",
     "sumunjang_resize",
     "sumunjang_close",
@@ -60,6 +61,8 @@ const COMMANDS: &[&str] = &[
     "vpn_dismiss_synced",
     "remote_host_get",
     "remote_host_set",
+    "remote_host_sso",
+    "remote_host_forget",
 ];
 
 fn main() {

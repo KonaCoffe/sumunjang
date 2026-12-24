@@ -89,6 +89,8 @@ pub(crate) struct Inner {
     policy_gen: u64,
     /// 중앙 배포와 기기별 업데이트 상태.
     pub(crate) updates: crate::rollout::Updates,
+    /// 기기가 보고한 원격 호스트 상태.
+    pub(crate) remote_hosts: HashMap<DeviceId, mesh_proto::remote::RemoteHostReport>,
 }
 
 pub struct Control {
@@ -145,6 +147,7 @@ impl Control {
         store.migrate(db::MIGRATIONS)?;
         let rows = db::load_all(store.conn())?;
         let updates = crate::rollout::Updates::load(store.conn())?;
+        let remote_hosts = crate::remote::load(store.conn())?;
         let t = now();
         let mut inner = Inner {
             store,
@@ -155,6 +158,7 @@ impl Control {
             snapshot: None,
             policy_gen: policy.generation(),
             updates,
+            remote_hosts,
         };
         for row in rows {
             inner.by_key.insert(row.node_key, row.id.clone());
@@ -435,6 +439,7 @@ impl Control {
                 user_groups: r.owner_groups.clone(),
                 tags: r.tags.clone(),
                 online: d.online,
+                remote_port: inner.remote_hosts.get(&r.id).filter(|h| self.cfg.auto_remote && h.enabled).map(|h| h.port),
             });
             snap.peers.push(PeerData {
                 node: Node {
@@ -652,6 +657,8 @@ impl Control {
         inner.used_v4.remove(&dev.row.ipv4);
         db::delete(inner.store.conn(), id).map_err(ControlError::internal)?;
         inner.updates.forget(inner.store.conn(), id).map_err(ControlError::internal)?;
+        inner.remote_hosts.remove(id);
+        crate::remote::forget(inner.store.conn(), id).map_err(ControlError::internal)?;
         self.changed(inner);
         Ok(true)
     }

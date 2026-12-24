@@ -38,6 +38,7 @@ pub const MIGRATIONS: &[Migration] = &[
 CREATE INDEX control_device_owner ON control_device(owner_sub);",
     },
     Migration { module: "control", version: 2, sql: crate::rollout::SCHEMA },
+    Migration { module: "control", version: 3, sql: crate::remote::SCHEMA },
 ];
 
 /// 저장되는 기기 상태. 실행 중 상태(온라인 등)는 [`crate::control`]에 따로 둔다.

@@ -1,14 +1,16 @@
 //! 원격접속: 원격접속 core(`crates/term`)를 라이브러리로 쓴다(`serve` 자식 프로세스 없음, design.md 4.4).
 //!
 //! - **개인 연결**: `<앱 설정 폴더>/term/connections.json`(`term-store`, 비밀 없음)
-//! - **관리 연결**: 서버 카탈로그(`GET /api/v1/me/catalog`)에서 받은 읽기 전용 트리. id 앞에 `m:`을 붙인다.
+//! - **관리 연결**: 서버의 원격 대상 목록(`GET /api/v1/me/desk`, [`crate::own_pc`])에서 받은 읽기 전용 트리. id 앞에 `m:`을 붙인다.
 //! - 세션 바이트는 [`Sink`]로 내보낸다. Tauri 층이 이것을 channel로 이어 준다.
 
+use crate::own_pc::TargetView;
+use mesh_proto::desk::{DeskCatalog, DeskTarget};
 use term_model::{Conn, Kind, Node, Protocol};
 use term_session::{Control, Creds, Fs, Registry, Size};
 use term_store::Store;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -63,6 +65,16 @@ pub struct TreeView {
     pub managed: Option<Node>,
     /// 카탈로그를 받지 못한 이유(화면에 보인다).
     pub managed_note: Option<String>,
+    /// 관리 연결 ID → 내 장비인지, 비밀번호 없이 되는지, 온라인인지.
+    pub targets: BTreeMap<String, TargetView>,
+}
+
+/// 서버가 준 관리 연결.
+#[derive(Default)]
+struct Managed {
+    root: Option<Node>,
+    note: Option<String>,
+    targets: BTreeMap<String, DeskTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -87,7 +99,9 @@ enum Live {
 pub struct TermService {
     store: Mutex<Store>,
     registry: Registry,
-    managed: RwLock<(Option<Node>, Option<String>)>,
+    managed: RwLock<Managed>,
+    /// 내 PC에 일회용 키로 접속할 때 쓴다(비밀번호 접속은 `registry`).
+    remote: term_proto_remote::Remote,
     sessions: Arc<Mutex<HashMap<u64, Live>>>,
     /// SSH 세션마다 연결 정보와 접속에 쓴 자격 증명. 옆 SFTP 패널이 같은 것으로 따로 연다.
     ssh: Arc<Mutex<HashMap<u64, (Conn, Creds)>>>,
@@ -133,7 +147,8 @@ impl TermService {
         Ok(Self {
             store: Mutex::new(store),
             registry,
-            managed: RwLock::new((None, None)),
+            managed: RwLock::default(),
+            remote: term_proto_remote::Remote::new(term_proto_ssh::Ssh::new(dir.join("known_hosts"))),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             ssh: Arc::new(Mutex::new(HashMap::new())),
             files: Arc::new(Mutex::new(HashMap::new())),
@@ -167,8 +182,13 @@ impl TermService {
     }
 
     pub fn tree(&self) -> TreeView {
-        let (managed, note) = self.managed.read().unwrap().clone();
-        TreeView { personal: self.store.lock().unwrap().root.clone(), managed, managed_note: note }
+        let m = self.managed.read().unwrap();
+        TreeView {
+            personal: self.store.lock().unwrap().root.clone(),
+            managed: m.root.clone(),
+            managed_note: m.note.clone(),
+            targets: m.targets.iter().map(|(id, t)| (id.clone(), t.into())).collect(),
+        }
     }
 
     /// 개인 연결 트리(루트 포함).
@@ -191,6 +211,23 @@ impl TermService {
     }
 
     /// 서버 카탈로그를 바꾼다. id마다 `m:`을 붙여 개인 연결과 섞이지 않게 한다.
+    pub fn set_catalog(&self, c: DeskCatalog) {
+        let (root, targets) = crate::own_pc::to_tree(c);
+        self.set_managed(Some(root), None);
+        self.managed.write().unwrap().targets = targets.into_iter().map(|(id, t)| (format!("{MANAGED_PREFIX}{id}"), t)).collect();
+    }
+
+    /// 비밀번호 없이 접속할 수 있는 내 PC면 그 기기 ID와 이름.
+    pub fn own_pc(&self, node_id: &str) -> Option<(String, String)> {
+        let m = self.managed.read().unwrap();
+        let t = m.targets.get(node_id).filter(|t| t.own && t.sso)?;
+        Some((t.device_id.clone()?, t.name.clone()))
+    }
+
+    pub fn remote(&self) -> &term_proto_remote::Remote {
+        &self.remote
+    }
+
     pub fn set_managed(&self, root: Option<Node>, note: Option<String>) {
         let root = root.map(|mut r| {
             r.for_each_mut(&mut |n| {
@@ -200,12 +237,12 @@ impl TermService {
             });
             r
         });
-        *self.managed.write().unwrap() = (root, note);
+        *self.managed.write().unwrap() = Managed { root, note, targets: BTreeMap::new() };
     }
 
     fn find(&self, id: &str) -> Option<Node> {
         if id.starts_with(MANAGED_PREFIX) {
-            self.managed.read().unwrap().0.as_ref().and_then(|r| r.find(id).cloned())
+            self.managed.read().unwrap().root.as_ref().and_then(|r| r.find(id).cloned())
         } else {
             self.store.lock().unwrap().root.find(id).cloned()
         }
@@ -629,6 +666,24 @@ pub(crate) mod tests {
         let copy = svc.copy_to_personal("m:s1").unwrap();
         assert!(!copy.id.starts_with(MANAGED_PREFIX));
         assert_eq!(svc.tree().personal.children.len(), 1);
+    }
+
+    #[test]
+    fn only_own_pcs_that_allow_it_open_without_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let svc = service(dir.path());
+        let target = |id: &str, own: bool, sso: bool| serde_json::json!({
+            "service_id": "", "name": id, "method": "sumunjang-remote", "address": "100.64.0.2", "port": 22, "proto": "tcp",
+            "device_id": id, "own": own, "sso": sso
+        });
+        let c = serde_json::json!({"generation": 1, "device_id": "me", "targets": [target("a", true, true), target("b", true, false), target("c", false, false)]});
+        svc.set_catalog(serde_json::from_value(c).unwrap());
+        assert_eq!(svc.own_pc("m:device:a"), Some(("a".into(), "a".into())));
+        assert!(["m:device:b", "m:device:c", "m:device:x", "device:a"].iter().all(|id| svc.own_pc(id).is_none()));
+        assert!(svc.node("m:device:b").is_ok() && svc.tree().targets["m:device:b"].own);
+        // 로그아웃하면 함께 사라진다.
+        svc.set_managed(None, None);
+        assert!(svc.own_pc("m:device:a").is_none() && svc.tree().targets.is_empty());
     }
 
     #[tokio::test]

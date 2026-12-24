@@ -15,7 +15,7 @@ import type {
   DiagKind, DiagResult, NotificationPrefs, SamlSp, SqlPreview, SqlRunResult, SsoHubEvent, SsoOverview, SyncStatus,
   UserSyncRequest, UserSyncResult,
   NewSsoUser, SsoUserCreated, SsoUserDeleted,
-  NewRollout, Rollout, UpdatesOverview,
+  NewRollout, RemoteAuditEntry, Rollout, UpdatesOverview,
 } from './types';
 
 const DIR = '/api/v1/directory';
@@ -138,6 +138,7 @@ export class HttpApi implements ConsoleApi {
   deleteDevice(id: string) { return this.req<void>('DELETE', `${CON}/devices/${enc(id)}`); }
   expireUser(sub: string) { return this.req<{ expired: number }>('POST', `${CON}/users/${enc(sub)}/expire`); }
 
+  remoteAudit(q?: ListQuery) { return this.req<Page<RemoteAuditEntry>>('GET', `${CON}/remote-audit${qs(q)}`); }
   updates() { return this.req<UpdatesOverview>('GET', `${CON}/updates`); }
   startRollout(r: NewRollout) { return this.req<Rollout>('POST', `${CON}/updates/rollouts`, r); }
   stopRollout(id: number) { return this.req<void>('DELETE', `${CON}/updates/rollouts/${id}`); }

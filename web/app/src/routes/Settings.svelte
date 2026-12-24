@@ -46,6 +46,7 @@
     rOwner = st.owner ?? st.default_owner ?? '';
     rMode = st.has_password ? 'own' : 'windows';
     rPassword = '';
+    ssoOn = !!st.sso?.enabled;
   }
   if (isWindows) api.remoteHostGet().then(showRemote).catch(() => (remoteFailed = true));
   async function setRemote(on: boolean) {
@@ -61,6 +62,21 @@
       remoteBusy = false;
     }
   }
+  // 내 다른 장비의 비밀번호 없는 접속. agent가 켜고 끄며, 목록은 이 PC에만 있다.
+  let ssoOn = $state(false);
+  async function changeSso(change: () => Promise<RemoteHostStatus>) {
+    remoteBusy = true;
+    try {
+      const st = await change();
+      if (remote) remote = { ...remote, sso: st.sso };
+    } catch (e) {
+      toast(errText(e), { kind: 'danger' });
+    } finally {
+      ssoOn = !!remote?.sso?.enabled;
+      remoteBusy = false;
+    }
+  }
+  const day = (at: number) => new Date(at * 1000).toLocaleDateString(locale);
   let busy = $state(false);
 
   const fontProblem = $derived.by(() => {
@@ -150,10 +166,28 @@
             <div class="row"><Button type="submit" loading={remoteBusy} disabled={!rOk || !rChanged}>{t('set.remoteApply')}</Button></div>
           {/if}
         </form>
+        <p class="small muted">{t('set.remoteHint')}</p>
+        {#if remoteOn && remote.sso}
+          <Toggle label={t('set.remoteSso')} bind:checked={ssoOn} disabled={remoteBusy} onchange={(on: boolean) => changeSso(() => api.remoteHostSso(on))} />
+          <p class="small muted">{t('set.remoteSsoHint')}</p>
+          {#if remote.sso.enabled}
+            {#if remote.sso.trusted.length}
+              <ul class="trusted" aria-label={t('set.remoteTrusted')}>
+                {#each remote.sso.trusted as d (d.node_key)}
+                  <li>
+                    <span class="grow">{d.name} <span class="small muted">{t('set.remoteTrustedAt', { date: day(d.added_at) })}</span></span>
+                    <Button size="s" variant="ghost" disabled={remoteBusy} label={t('set.remoteForget', { name: d.name })} onclick={() => changeSso(() => api.remoteHostForget(d.node_key))}>{t('set.remoteForgetShort')}</Button>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="small muted">{t('set.remoteTrustedEmpty')}</p>
+            {/if}
+          {/if}
+        {/if}
       {:else if remoteFailed}
         <p class="small muted">{t('set.remoteUnavailable')}</p>
       {/if}
-      <p class="small muted">{t('set.remoteHint')}</p>
     </section>
   {/if}
 
@@ -195,6 +229,9 @@
 </Dialog>
 
 <style>
+  .trusted { list-style: none; margin: 0; padding: 0; }
+  .trusted li { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; border-top: 1px solid var(--border); }
+  .trusted .grow { flex: 1; min-width: 0; }
   .card { max-width: 640px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
 </style>

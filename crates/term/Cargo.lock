@@ -2343,6 +2343,7 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "hmac",
+ "rand 0.10.3",
  "russh",
  "serde_json",
  "sha1",

@@ -368,7 +368,8 @@
         {/each}
       </div>
     {/if}
-    {#if proto === 'sumunjang' && status === 'live'}
+    <!-- 비밀번호 없이 들어간 세션은 화면만 열린다. -->
+    {#if proto === 'sumunjang' && status === 'live' && !creds.own}
       <button class="mini" class:on={dock === 'open'} aria-pressed={dock === 'open'} onclick={toggleDock} title={t('rdp.dockHint')}>{t('rdp.dock')}</button>
     {/if}
     <button class="mini" onclick={cad} disabled={status !== 'live'}>Ctrl+Alt+Del</button>

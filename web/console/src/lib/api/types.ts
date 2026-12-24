@@ -296,6 +296,21 @@ export interface DeviceUpdateView {
   progress: 'pending' | 'in_progress' | 'done' | 'failed' | null;
 }
 
+/** 비밀번호 없는 원격 로그인 기록 한 줄: 허가 발급, 사용, 거절. */
+export interface RemoteAuditEntry {
+  id: number;
+  at: number;
+  event: 'issued' | 'redeemed' | 'refused';
+  /** 거절 이유 코드(crates/server/mesh-desk/src/login.rs). 문구는 `remoteAudit.why.<코드>`. */
+  reason: string;
+  user_sub: string;
+  user_name: string | null;
+  from_device: DeviceId;
+  from_name: string;
+  to_device: DeviceId;
+  to_name: string;
+}
+
 export interface UpdatesOverview { available: AvailableUpdate[]; rollouts: Rollout[]; devices: DeviceUpdateView[] }
 
 export interface SummaryEgressNode {

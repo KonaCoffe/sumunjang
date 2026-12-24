@@ -1,5 +1,7 @@
 //! Manages the connection tree and opens terminal and file sessions.
 
+#[cfg_attr(not(windows), allow(dead_code))]
+mod agent_ipc;
 mod commands;
 mod connect;
 #[cfg(windows)]

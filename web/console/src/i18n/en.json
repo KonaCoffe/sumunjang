@@ -825,5 +825,22 @@
   "updates.state.waiting": "Scheduled",
   "updates.state.downloading": "Downloading",
   "updates.state.installing": "Installing",
-  "updates.state.idle": "No rollout"
+  "updates.state.idle": "No rollout",
+  "audit.tab.remote": "Remote access",
+  "remoteAudit.lead": "Connections between devices of the same account without a password. Password sign-ins are not listed here.",
+  "remoteAudit.event": "Result",
+  "remoteAudit.from": "From",
+  "remoteAudit.to": "To",
+  "remoteAudit.reason": "Reason",
+  "remoteAudit.issued": "Grant issued",
+  "remoteAudit.redeemed": "Grant used",
+  "remoteAudit.refused": "Refused",
+  "remoteAudit.why.user": "User is not active",
+  "remoteAudit.why.device": "Not this user's device, or not registered",
+  "remoteAudit.why.same_device": "Connecting to itself",
+  "remoteAudit.why.not_allowed": "The PC has not turned on access without a password",
+  "remoteAudit.why.policy": "Blocked by policy",
+  "remoteAudit.why.key": "Invalid or reused key",
+  "remoteAudit.why.no_grant": "No valid grant (expired or already used)",
+  "remoteAudit.why.mismatch": "Grant was for another device"
 }

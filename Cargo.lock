@@ -8347,6 +8347,7 @@ dependencies = [
  "data-encoding",
  "futures-util",
  "hmac 0.13.0",
+ "rand 0.10.3",
  "russh",
  "sha1 0.11.0",
  "term-model",

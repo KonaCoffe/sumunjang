@@ -1,4 +1,4 @@
-//! HTTP 경로: [`mesh_proto::paths`]의 REGISTER, MAP, ENDPOINTS, UPDATE, LOGOUT.
+//! HTTP 경로: [`mesh_proto::paths`]의 REGISTER, MAP, ENDPOINTS, UPDATE, REMOTE_HOST, LOGOUT.
 
 use crate::control::{Control, ControlError};
 use axum::extract::rejection::{JsonRejection, QueryRejection};
@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mesh_proto::control::{error_codes, ApiError, EndpointUpdate, MapQuery, RegisterRequest};
 use mesh_proto::paths;
+use mesh_proto::remote::RemoteHostReport;
 use mesh_proto::update::{UpdateReply, UpdateReport};
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ pub fn router(control: Arc<Control>) -> Router {
         .route(paths::MAP, get(map))
         .route(paths::ENDPOINTS, post(endpoints))
         .route(paths::UPDATE, post(update))
+        .route(paths::REMOTE_HOST, post(remote_host))
         .route(paths::LOGOUT, post(logout))
         .with_state(control)
 }
@@ -87,6 +89,17 @@ async fn update(
     let id = c.authenticate_device(bearer(&headers)?)?;
     let Json(report) = body.map_err(bad_request)?;
     Ok(Json(UpdateReply { order: c.report_update(&id, report)? }))
+}
+
+async fn remote_host(
+    State(c): State<Arc<Control>>,
+    headers: HeaderMap,
+    body: Result<Json<RemoteHostReport>, JsonRejection>,
+) -> Result<StatusCode, ControlError> {
+    let id = c.authenticate_device(bearer(&headers)?)?;
+    let Json(report) = body.map_err(bad_request)?;
+    c.report_remote_host(&id, report)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn logout(State(c): State<Arc<Control>>, headers: HeaderMap) -> Result<StatusCode, ControlError> {

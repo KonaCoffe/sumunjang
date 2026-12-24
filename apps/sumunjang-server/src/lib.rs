@@ -3,11 +3,11 @@
 //! | 모듈 | 경로 | 연결 |
 //! |---|---|---|
 //! | `mesh-identity` | `/oauth2/*`, `/.well-known/*`, `/sso/*`, `/saml/*`, `/api/admin/*` | SSO 토큰 검증을 제어에, 관리자 토큰 검증을 기준정보 API에 준다 |
-//! | `mesh-control` | `/api/v1/mesh/{register,map,endpoints,logout}` | 정책은 `mesh-policy`, 기기 목록은 기준정보 API에 준다 |
+//! | `mesh-control` | `/api/v1/mesh/{register,map,endpoints,update,remote-host,logout}` | 정책은 `mesh-policy`, 기기 목록은 기준정보 API에 준다 |
 //! | `mesh-relay` | `/api/v1/mesh/relay` | 인증과 전달 허용은 `mesh-control` |
 //! | `mesh-directory` | `/api/v1/directory/*` | 변경되면 제어에 알린다 |
 //! | `mesh-policy` | — | 기준정보 스냅샷 → 기기별 정책 |
-//! | `mesh-desk` | `/api/v1/me/desk` | 기기 인증은 `mesh-control`, 판정은 `mesh-policy` 결과 |
+//! | `mesh-desk` | `/api/v1/me/desk`, `/api/v1/me/remote/grants`, `/api/v1/mesh/remote-host/redeem` | 앱 사용자 인증은 `mesh-identity`, 기기 인증은 `mesh-control`, 판정은 `mesh-policy` 결과 |
 //! | `mesh-console` | 나머지 전부(SPA, `/`) | 마지막에 합친다 |
 //! | `mesh-edge` | 공개·tailnet HTTPS 리스너 | 설정이 있을 때만 |
 //! | 앱 설치 파일 | `/api/v1/downloads[/{file}]` | `<data_dir>/downloads`의 `.pkg`·`.dmg`·`.exe`·`.msi` |
@@ -50,6 +50,8 @@ pub struct Server {
     pub prefs: Arc<mesh_prefs::PrefsStore>,
     /// Tailscale 호환 서브 앱(켜져 있을 때만).
     pub ts_compat: Option<Arc<mesh_ts_compat::TsCompat>>,
+    /// 원격 로그인 허가. 공개·tailnet 리스너의 Router가 함께 쓴다.
+    grants: Arc<mesh_desk::login::Grants>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -128,7 +130,7 @@ impl Server {
             }));
         }
 
-        Ok(Self { config, identity, control, relay, directory, prefs, ts_compat, tasks })
+        Ok(Self { config, identity, control, relay, directory, prefs, ts_compat, grants: Default::default(), tasks })
     }
 
     /// 모든 경로. 평문 `listen`(루프백·앞단 프록시용)과 tailnet 전용 리스너에 건다.
@@ -148,7 +150,12 @@ impl Server {
             .merge(mesh_relay::router(self.relay.clone()))
             .merge(directory_api)
             .merge(mesh_desk::router(mesh_desk::DeskState {
-                backend: Arc::new(adapters::ControlDesk(self.control.clone())),
+                backend: Arc::new(adapters::ControlDesk {
+                    control: self.control.clone(),
+                    identity: self.identity.clone(),
+                    client_ids: self.config.remote_login_clients.clone(),
+                }),
+                grants: self.grants.clone(),
                 snapshot: Arc::new(SharedDirectory(self.directory.clone())),
                 policy: Arc::new(PolicyService::new(SharedDirectory(self.directory.clone()))),
             }))
