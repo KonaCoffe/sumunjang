@@ -1,6 +1,7 @@
 // 앱 전역 상태: 앱 정보(설정·로그인), agent 상태, 현재 화면.
 import { setLocale } from '@sumunjang/ui-shared';
 import { api } from './api';
+import { ownerMismatch } from './logic';
 import type { AppInfo, ServiceAction, Settings, StatusEvent, Theme } from './types';
 
 export type View = 'home' | 'service' | 'remote' | 'network' | 'settings';
@@ -126,4 +127,20 @@ export async function watchStatus(): Promise<void> {
   unlisten?.();
   unlisten = await api.onStatus((ev) => (app.status = ev));
   app.status = await api.agentStatus().catch((e) => ({ ok: false, data: null, error: String(e) }));
+}
+
+/** 이 기기를 지금 앱에 로그인한 계정으로 다시 등록한다. */
+export async function registerToAccount(): Promise<void> {
+  const info = app.info!;
+  await api.registerDevice(info.settings.device_name || info.device_name_suggestion);
+  await reloadInfo();
+  app.status = await api.agentStatus();
+}
+
+/** 다시 로그인한다. 다른 계정으로 로그인했으면 기기도 그 계정으로 옮긴다. */
+export async function signInAgain(): Promise<void> {
+  await api.ssoLogin();
+  await reloadInfo();
+  app.status = await api.agentStatus();
+  if (ownerMismatch(app.info, app.status)) await registerToAccount();
 }

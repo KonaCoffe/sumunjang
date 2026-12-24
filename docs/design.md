@@ -312,6 +312,7 @@ sequenceDiagram
 
 - **범위**: RustDesk는 **서버(hbbs/hbbr)와 클라이언트 연동 모두** 범위 밖이다. RustDesk 프로토콜 구현, `mesh-agent`의 RustDesk 설정, 21118 포트 정책, 외부 RustDesk 실행을 하지 않는다.
 - **내 장비끼리는 자동**: 같은 사용자의 장비는 원격 접속을 켠 PC의 원격 포트에 규칙 없이 닿는다(설정 `control.auto_remote`로 끔). PC에서 따로 켜면 비밀번호 없이 화면이 열린다([remote-sso-login.md](remote-sso-login.md)).
+- **최고 관리자는 모든 기기에**: 최고 관리자의 장비는 규칙 없이 모든 활성 기기의 원격 접속 포트(SSH·RDP·VNC·수문장 원격)에 닿는다(설정 `control.super_admin_remote`로 끔). 여는 것은 포트뿐이다. 남의 PC에는 그 PC의 비밀번호가 있어야 들어간다. 역할을 읽지 못하면 최고 관리자로 보지 않는다.
 - **원격 데스크톱 수단**: Sumunjang Remote(`term-remote`), RDP(IronRDP), VNC를 메시 위에서 쓴다 (4.4).
 - **`mesh-desk`**는 서버 쪽 작은 모듈이다.
   - 사용자가 접속할 수 있는 원격 데스크톱 대상 목록(카탈로그)과 기기별 연결 정보(메시 IP, 수단, 포트)를 계산해 `GET /api/v1/me/desk`로 준다.

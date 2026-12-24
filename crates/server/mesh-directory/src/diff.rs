@@ -196,6 +196,7 @@ mod tests {
             tags: vec![],
             online: true,
             remote_port: None,
+            super_admin: false,
         }
     }
 

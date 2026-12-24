@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button, Dialog, Select, TextInput, Toggle, t, toast } from '@sumunjang/ui-shared';
   import { api, errText } from '../lib/api';
-  import { app, applySettings, reloadInfo } from '../lib/app.svelte';
+  import { app, applySettings, reloadInfo, signInAgain } from '../lib/app.svelte';
   import { remoteHostProblems } from '../lib/logic';
   import type { RemoteHostStatus, Settings, Theme } from '../lib/types';
 
@@ -99,8 +99,7 @@
   async function signIn() {
     busy = true;
     try {
-      await api.ssoLogin();
-      await reloadInfo();
+      await signInAgain();
     } catch (e) {
       toast(errText(e), { kind: 'danger' });
     } finally {

@@ -39,9 +39,9 @@ fn req(key: u8, host: &str, os: Os) -> RegisterRequest {
     }
 }
 
-async fn start(auto: bool) -> (Arc<Server>, String, std::path::PathBuf) {
+async fn start(name: &str, auto: bool) -> (Arc<Server>, String, std::path::PathBuf) {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let dir = std::env::temp_dir().join(format!("sumunjang-remote-login-{}-{auto}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("sumunjang-remote-login-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let mut cfg = ServerConfig { data_dir: dir.clone(), ..Default::default() };
     cfg.control.auto_remote = auto;
@@ -55,7 +55,7 @@ async fn start(auto: bool) -> (Arc<Server>, String, std::path::PathBuf) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn own_pc_opens_without_rules_and_only_for_the_app() {
-    let (server, base, dir) = start(true).await;
+    let (server, base, dir) = start("own", true).await;
     let ctl = HttpControl::new(&base).unwrap();
     let http = reqwest::Client::new();
     let token = |sub: &'static str, client: &'static str| {
@@ -116,13 +116,42 @@ async fn own_pc_opens_without_rules_and_only_for_the_app() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_server_can_turn_the_automatic_rule_off() {
-    let (server, base, dir) = start(false).await;
+    let (server, base, dir) = start("off", false).await;
     let ctl = HttpControl::new(&base).unwrap();
     let (alice, _) = server.identity.issue_tokens_for_test(&user("alice"), "sumunjang-app").await.unwrap();
     ctl.register(&alice, &req(1, "alice-mac", Os::Macos)).await.unwrap();
     let pc = ctl.register(&alice, &req(2, "alice-pc", Os::Windows)).await.unwrap();
     ctl.report_remote_host(&pc.device_token, &RemoteHostReport { enabled: true, port: 22, ..Default::default() }).await.unwrap();
     assert!(ctl.map(&pc.device_token, 0, 5).await.unwrap().unwrap().packet_filter.is_empty());
+    server.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_super_admin_reaches_other_peoples_remote_ports_but_not_without_a_password() {
+    let (server, base, dir) = start("admin", true).await;
+    let ctl = HttpControl::new(&base).unwrap();
+    // 서버가 처음 켜질 때 만든 최고 관리자. 역할은 SSO 사용자 DB에서 읽힌다.
+    let boss_sub = server.identity.super_admin_subs().unwrap().into_iter().next().unwrap();
+    let (boss, _) = server.identity.issue_tokens_for_test(&user(&boss_sub), "sumunjang-app").await.unwrap();
+    let (bob, _) = server.identity.issue_tokens_for_test(&user("bob"), "sumunjang-app").await.unwrap();
+    let mac = ctl.register(&boss, &req(1, "boss-mac", Os::Macos)).await.unwrap();
+    let pc = ctl.register(&bob, &req(2, "bob-pc", Os::Windows)).await.unwrap();
+    ctl.report_remote_host(&pc.device_token, &RemoteHostReport { enabled: true, port: 2222, host_key: HOST_KEY.into(), sso: true }).await.unwrap();
+    let filter = || async { ctl.map(&pc.device_token, 0, 5).await.unwrap().unwrap().packet_filter };
+    let mut f = filter().await;
+    for _ in 0..80 {
+        if !f.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        f = filter().await;
+    }
+    assert_eq!((f.len(), f[0].src.clone(), f[0].ports.len()), (1, mac.addresses.clone(), 4));
+    let ask = GrantRequest { from_device: mac.device_id.clone(), to_device: pc.device_id.clone(), public_key: KEY.into() };
+    let r = reqwest::Client::new().post(format!("{base}{}", paths::REMOTE_GRANTS)).bearer_auth(&boss).json(&ask).send().await.unwrap();
+    assert_eq!(r.status(), 403, "남의 PC에는 비밀번호 없이 들어가지 못한다");
+
     server.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }

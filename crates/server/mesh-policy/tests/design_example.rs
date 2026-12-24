@@ -29,6 +29,7 @@ fn dev(id: &str, user: Option<&str>, addr: &str, tags: &[&str]) -> DeviceInfo {
         tags: tags.iter().map(|t| t.to_string()).collect(),
         online: true,
         remote_port: None,
+        super_admin: false,
     }
 }
 

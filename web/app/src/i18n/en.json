@@ -416,5 +416,7 @@
   "set.remoteTrustedEmpty": "No confirmed devices yet. A device appears here after its first connection.",
   "set.remoteForget": "Remove {name}",
   "set.remoteForgetShort": "Remove",
-  "app.visitors": "Remote access in use: {names}"
+  "app.visitors": "Remote access in use: {names}",
+  "app.ownerMismatch": "The app is signed in as {user}, but this device is registered to another account, so your devices are not listed. Moving it may change its mesh address.",
+  "app.ownerMove": "Move this device to this account"
 }

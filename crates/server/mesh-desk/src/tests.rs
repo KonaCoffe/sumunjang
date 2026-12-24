@@ -28,6 +28,7 @@ fn dev(id: &str, user: Option<&str>, ip: &str) -> DeviceInfo {
         tags: vec![],
         online: true,
         remote_port: None,
+        super_admin: false,
     }
 }
 
@@ -377,4 +378,19 @@ async fn login_routes_need_the_right_token() {
     assert_eq!(post(REMOTE_REDEEM, "tok-pc", using.clone()).await.unwrap().status(), 204);
     assert_eq!(post(REMOTE_REDEEM, "tok-pc", using).await.unwrap().status(), 403);
     assert_eq!(normalize_key(KEY).as_deref(), Some(KEY));
+}
+
+#[test]
+fn super_admins_see_every_remote_host_but_never_without_a_password() {
+    let (snap, mut devices) = fixture();
+    let policy = PolicyService::new(Fixed(Arc::new(snap.clone())));
+    let host = |id: &str| (id != "a").then(|| RemoteHostReport { enabled: true, port: 2222, host_key: "k".into(), sso: true });
+    for d in &mut devices {
+        d.remote_port = Some(2222);
+    }
+    let list = |devices: &[DeviceInfo]| catalog(&snap, devices, "a", &policy, &host).unwrap().targets.into_iter().filter(|t| t.method == DeskMethod::SumunjangRemote).collect::<Vec<_>>();
+    assert!(list(&devices).is_empty());
+    devices.iter_mut().find(|d| d.device_id == "a").unwrap().super_admin = true;
+    let t = list(&devices);
+    assert!(!t.is_empty() && t.iter().all(|t| !t.own && !t.sso), "{t:?}");
 }

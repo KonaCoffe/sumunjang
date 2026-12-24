@@ -107,6 +107,27 @@ impl Server {
                 }
             }));
         }
+        // 최고 관리자 역할은 SSO 사용자 DB가 원본이다. 못 읽으면 아무도 최고 관리자로 보지 않는다.
+        if config.control.super_admin_remote {
+            let (identity, control) = (identity.clone(), control.clone());
+            tasks.push(tokio::spawn(async move {
+                let mut every = tokio::time::interval(std::time::Duration::from_secs(5));
+                every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    every.tick().await;
+                    let id = identity.clone();
+                    let subs = match tokio::task::spawn_blocking(move || id.super_admin_subs()).await {
+                        Ok(Ok(s)) => s,
+                        Ok(Err(e)) => {
+                            warn!("최고 관리자 목록을 읽지 못했습니다: {e}");
+                            Default::default()
+                        }
+                        Err(_) => Default::default(),
+                    };
+                    control.set_super_admins(subs);
+                }
+            }));
+        }
         // 임시 소속(만료일)이 날짜가 바뀌며 풀리는 것을 반영한다.
         {
             let directory = directory.clone();

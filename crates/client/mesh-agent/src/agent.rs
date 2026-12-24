@@ -21,7 +21,7 @@ use engine_mesh::{DesiredOs, Engine, EngineConfig, EngineStatus};
 use ipnet::IpNet;
 use mesh_gateway::{ExitNodeRole, GatewayBackend, GatewayConfig, GatewayPlan};
 use mesh_proto::update::{UpdateOrder, UpdateReport};
-use mesh_proto::control::{Os, RegisterRequest};
+use mesh_proto::control::{error_codes, Os, RegisterRequest, RegisterResponse};
 use platform::{FirewallRules, Platform, PlatformError, Route, RouteKind, SplitDns, TunRequest};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -67,6 +67,8 @@ pub struct AgentStatus {
     pub last_error: Option<String>,
     /// `last_error`가 생긴 때(Unix 초). 같은 오류가 이어지면 처음 난 때를 그대로 둔다.
     pub last_error_at: Option<i64>,
+    /// 이 기기를 등록한 사용자의 SSO `sub`. 맵을 받기 전이거나 태그 기기면 없다.
+    pub owner_sub: Option<String>,
     /// 지금 비밀번호 없이 이 PC 화면에 접속 중인 내 장비.
     pub remote_sessions: Vec<sso::Active>,
     pub engine: Option<EngineStatus>,
@@ -458,13 +460,14 @@ impl Agent {
             agent_version: env!("CARGO_PKG_VERSION").into(),
             requested_tags: self.cfg.requested_tags.clone(),
         };
-        let resp = match self.control.register(sso_token, &req).await {
+        let (key, resp, moved) = match self.register(sso_token, key, req).await {
             Ok(r) => r,
             Err(e) => {
                 self.shared.lock().unwrap().set_error(e.to_string());
                 return Err(e.into());
             }
         };
+        let old_token = if moved { self.secret_string(DEVICE_TOKEN).unwrap_or_default() } else { None };
         self.secrets.set(NODE_PRIVATE_KEY, &key)?;
         self.secrets.set(DEVICE_TOKEN, resp.device_token.as_bytes())?;
         AgentState {
@@ -476,6 +479,12 @@ impl Agent {
         }
         .save(&self.cfg.state_dir)?;
         tracing::info!(device = %resp.device_id, name = %resp.name, "등록했습니다");
+        // 예전 계정의 등록은 새 등록이 끝난 뒤에 푼다. 못 풀어도 이 기기는 그 토큰을 더 쓰지 않는다.
+        if let Some(t) = old_token {
+            if let Err(e) = self.control.logout(&t).await {
+                tracing::warn!(error = %e, "예전 계정의 기기 등록을 풀지 못했습니다");
+            }
+        }
         {
             let mut sh = self.shared.lock().unwrap();
             sh.phase = Phase::Disconnected;
@@ -483,6 +492,28 @@ impl Agent {
         }
         self.connect().await?;
         Ok(self.status().await)
+    }
+
+    /// 서버에 등록한다. 기기 키가 다른 계정의 것이라 거절되면 새 키로 한 번 더 등록한다(셋째 값이 `true`).
+    async fn register(&self, sso_token: &str, key: [u8; 32], mut req: RegisterRequest) -> Result<([u8; 32], RegisterResponse, bool), ControlError> {
+        let rejected = match self.control.register(sso_token, &req).await {
+            Ok(r) => return Ok((key, r, false)),
+            Err(e) => e,
+        };
+        let other_owner = match &rejected {
+            ControlError::Api { code, .. } if code == error_codes::KEY_IN_USE => true,
+            // 만료된 키를 바꾸려는데 그 키가 다른 계정의 것이다.
+            ControlError::Api { status: 403, code, .. } => code == error_codes::FORBIDDEN && req.old_node_key.is_some(),
+            _ => false,
+        };
+        if !other_owner {
+            return Err(rejected);
+        }
+        tracing::info!("기기 키가 다른 계정으로 등록돼 있어 새 키로 등록합니다");
+        let key = generate_private_key();
+        req.node_key = public_key(&key);
+        req.old_node_key = None;
+        self.control.register(sso_token, &req).await.map(|r| (key, r, true))
     }
 
     pub async fn logout(self: &Arc<Self>) -> anyhow::Result<()> {
@@ -714,6 +745,7 @@ impl Agent {
             addresses: st.addresses,
             last_error: sh.last_error,
             last_error_at: sh.last_error_at,
+            owner_sub: self.sso.my_sub(),
             remote_sessions: self.sso.status().active,
             engine,
         }

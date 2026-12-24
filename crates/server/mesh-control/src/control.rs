@@ -90,6 +90,8 @@ pub(crate) struct Inner {
     /// 중앙 배포와 기기별 업데이트 상태.
     pub(crate) updates: crate::rollout::Updates,
     /// 기기가 보고한 원격 호스트 상태.
+    /// 지금 최고 관리자인 사용자(`sub`). 저장하지 않는다. 모르면 비어 있다.
+    super_admins: HashSet<String>,
     pub(crate) remote_hosts: HashMap<DeviceId, mesh_proto::remote::RemoteHostReport>,
 }
 
@@ -158,6 +160,7 @@ impl Control {
             snapshot: None,
             policy_gen: policy.generation(),
             updates,
+            super_admins: HashSet::new(),
             remote_hosts,
         };
         for row in rows {
@@ -440,6 +443,7 @@ impl Control {
                 tags: r.tags.clone(),
                 online: d.online,
                 remote_port: inner.remote_hosts.get(&r.id).filter(|h| self.cfg.auto_remote && h.enabled).map(|h| h.port),
+                super_admin: self.cfg.super_admin_remote && !tagged && inner.super_admins.contains(&r.owner_sub),
             });
             snap.peers.push(PeerData {
                 node: Node {
@@ -666,6 +670,15 @@ impl Control {
     /// 활성 기기 목록(정책 계산 입력과 같은 모양).
     pub fn devices(&self) -> Vec<DeviceInfo> {
         self.current_snapshot().infos.clone()
+    }
+
+    /// 지금 최고 관리자인 사용자를 알린다. 바뀌면 맵을 다시 만든다.
+    pub fn set_super_admins(&self, subs: HashSet<String>) {
+        let mut inner = self.lock();
+        if inner.super_admins != subs {
+            inner.super_admins = subs;
+            self.changed(&mut inner);
+        }
     }
 
     /// 정책 기준정보가 바뀌었음을 바로 알린다(주기 점검을 기다리지 않음).

@@ -16,6 +16,10 @@ pub const SSO_USER: &str = "sumunjang-sso";
 pub const GRANT_SECS: u64 = 60;
 /// 같은 사용자의 원격 포트 자동 허용이 경로 시뮬레이터에 보이는 규칙 이름.
 pub const AUTO_RULE: &str = "auto:remote";
+/// 최고 관리자의 기기에 원격 접속 포트를 여는 자동 규칙의 ID.
+pub const ADMIN_RULE: &str = "auto:super-admin";
+/// 최고 관리자에게 여는 잘 알려진 원격 접속 포트(SSH, RDP, VNC). 보고된 원격 호스트 포트도 함께 연다.
+pub const REMOTE_PORTS: [u16; 3] = [22, 3389, 5900];
 
 /// `POST /api/v1/mesh/remote-host`: 이 기기의 원격 호스트 상태. 마지막 보고가 남는다.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

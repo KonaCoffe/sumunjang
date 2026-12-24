@@ -416,5 +416,7 @@
   "set.remoteTrustedEmpty": "아직 확인한 장비가 없습니다. 다른 장비에서 처음 접속하면 여기에 나옵니다.",
   "set.remoteForget": "{name} 빼기",
   "set.remoteForgetShort": "빼기",
-  "app.visitors": "원격 접속 중: {names}"
+  "app.visitors": "원격 접속 중: {names}",
+  "app.ownerMismatch": "앱은 {user} 계정으로 로그인했지만 이 기기는 다른 계정으로 등록돼 있습니다. 그래서 내 장비가 목록에 나오지 않습니다. 옮기면 메시 주소가 바뀔 수 있습니다.",
+  "app.ownerMove": "이 계정으로 기기 옮기기"
 }

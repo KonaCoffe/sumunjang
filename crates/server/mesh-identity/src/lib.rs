@@ -990,6 +990,11 @@ impl Identity {
         Ok(VerifiedAdmin { id: c.sub, name: c.name, roles: c.roles, super_admin })
     }
 
+    /// 지금 활성인 최고 관리자의 `sub`. 역할의 원본인 사용자 DB를 읽는다(막히는 호출).
+    pub fn super_admin_subs(&self) -> anyhow::Result<std::collections::HashSet<String>> {
+        self.state.db.super_admin_subs()
+    }
+
     /// 시험 전용: 로그인 절차 없이 이 사용자에게 토큰을 발급한다. `test-util` 기능에서만 있다.
     #[cfg(feature = "test-util")]
     #[doc(hidden)]
