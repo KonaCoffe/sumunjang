@@ -92,6 +92,9 @@ pub struct NetMap {
     /// WireGuard persistent keepalive(초). 0이면 끔.
     #[serde(default)]
     pub keepalive_secs: u16,
+    /// 중앙 배포 신호. 이 기기가 지금 올려야 할 버전이 있을 때만 있다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<crate::update::UpdateOrder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

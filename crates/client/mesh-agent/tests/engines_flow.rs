@@ -107,6 +107,7 @@ fn netmap(self_key: NodeKey) -> NetMap {
         dns: DnsConfig { suffix: "mesh.sumunjang.internal".into(), nameservers: vec!["100.64.0.53".parse().unwrap()], routes: vec![] },
         relays: vec![],
         keepalive_secs: 25,
+        update: None,
     }
 }
 

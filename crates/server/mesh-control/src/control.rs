@@ -533,6 +533,7 @@ impl Control {
             dns: self.cfg.dns.clone(),
             relays: self.cfg.relays.clone(),
             keepalive_secs: self.cfg.keepalive_secs,
+            update: None,
         };
         let body = serde_json::to_vec(&map).map_err(ControlError::internal)?;
         let mut h = std::collections::hash_map::DefaultHasher::new();

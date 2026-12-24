@@ -103,6 +103,7 @@ fn netmap(version: u64, self_key: NodeKey, gw_online: bool) -> NetMap {
         // 닫힌 포트: 중계는 붙지 못하고 뒤에서 재시도만 한다.
         relays: vec![RelayNode { id: 1, name: "r1".into(), url: "ws://127.0.0.1:9/relay".into(), stun: None }],
         keepalive_secs: 25,
+        update: None,
     }
 }
 
