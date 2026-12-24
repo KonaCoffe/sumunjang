@@ -403,5 +403,18 @@
   "set.remotePw.keep": "비우면 지금 비밀번호를 그대로 씁니다",
   "set.remotePw.ownerChanged": "계정을 바꾸면 전용 비밀번호도 새로 정하세요",
   "set.remoteApply": "적용",
-  "set.remoteApplied": "원격 접속 설정을 바꿨습니다"
+  "set.remoteApplied": "원격 접속 설정을 바꿨습니다",
+  "remote.own": "내 장비",
+  "remote.offline": "오프라인",
+  "remote.ownSso": "비밀번호 없이 접속합니다. 이 장비로 처음 접속할 때만 그 PC의 비밀번호를 묻습니다.",
+  "remote.ownPw": "그 PC의 설정에서 비밀번호 없는 접속을 켜면 바로 열립니다. 지금은 내 연결로 복사해 Windows 계정을 넣으세요.",
+  "cred.onceHint": "한 번 확인하면 다음부터 묻지 않습니다. 이 비밀번호는 저장하지 않습니다.",
+  "set.remoteSso": "내 다른 장비는 비밀번호 없이 접속",
+  "set.remoteSsoHint": "같은 계정으로 로그인한 내 장비에서 이 PC의 화면을 비밀번호 없이 엽니다. 장비마다 처음 한 번은 이 PC의 비밀번호를 확인합니다. 화면을 조작할 수 있으므로 자리를 비울 때는 이 PC를 잠그세요. 끄면 확인한 장비 목록도 지워집니다.",
+  "set.remoteTrusted": "확인한 장비",
+  "set.remoteTrustedAt": "{date} 확인",
+  "set.remoteTrustedEmpty": "아직 확인한 장비가 없습니다. 다른 장비에서 처음 접속하면 여기에 나옵니다.",
+  "set.remoteForget": "{name} 빼기",
+  "set.remoteForgetShort": "빼기",
+  "app.visitors": "원격 접속 중: {names}"
 }

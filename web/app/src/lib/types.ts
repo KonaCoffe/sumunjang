@@ -72,6 +72,8 @@ export interface ConnCreds {
   passphrase?: string;
   useSaved?: boolean;
   save?: boolean;
+  /** 내 PC에 SSO로 접속한다. `password`는 이 장비로 처음 접속할 때만 넣고 저장하지 않는다. */
+  own?: boolean;
 }
 
 export type ServiceAction = 'start' | 'stop' | 'restart' | 'enable' | 'disable' | 'uninstall';
@@ -87,6 +89,21 @@ export interface RemoteHostStatus {
   has_password?: boolean;
   /** 계정 칸의 기본값: 앱을 쓰는 Windows 사용자. */
   default_owner?: string | null;
+  /** 내 장비의 비밀번호 없는 접속(켜져 있을 때). 예전 agent는 없다. */
+  sso?: RemoteSso | null;
+}
+
+export interface RemoteSso {
+  enabled: boolean;
+  /** 비밀번호를 한 번 확인한 장비. */
+  trusted: { node_key: string; name: string; added_at: number }[];
+  active: RemoteSession[];
+}
+
+/** 비밀번호 없이 이 PC 화면에 접속 중인 장비. */
+export interface RemoteSession {
+  name: string;
+  since: number;
 }
 
 export interface RemoteHostSet {
@@ -110,6 +127,7 @@ export interface AgentStatus {
   last_error: string | null;
   /** last_error가 생긴 때(Unix 초). 이 필드가 없는 예전 agent도 있다. */
   last_error_at?: number | null;
+  remote_sessions?: RemoteSession[];
   engine: {
     egress?: { entries?: EgressEntry[] };
     peers?: PeerStatus[];
@@ -154,6 +172,16 @@ export interface TreeView {
   personal: Node;
   managed: Node | null;
   managed_note: string | null;
+  /** 관리 연결 id → 서버가 알려 준 대상(apps/sumunjang-app/src/own_pc.rs `TargetView`). */
+  targets?: Record<string, RemoteTarget>;
+}
+
+export interface RemoteTarget {
+  /** 같은 계정으로 등록한 내 장비. */
+  own: boolean;
+  /** 비밀번호 없이 접속할 수 있다. */
+  sso: boolean;
+  online: boolean;
 }
 
 export interface OptionSpec {
