@@ -279,7 +279,7 @@ cargo run -p mesh-update --bin mesh-update-sign -- verify stable.json --pubkeys 
 
 **운영 순서**
 
-1. 릴리스 공개키를 넣어 빌드한 설치 파일(4.2)을 기기마다 **한 번은 직접** 설치한다. 그 전 판은 신호를 모르고, 키가 없는 판은 모든 업데이트를 거절한다.
+1. 릴리스 공개키를 넣어 빌드한 설치 파일(4.2)을 기기마다 **한 번은 직접** 설치한다. 그 전 판은 신호를 모르고, 키가 없는 판은 모든 업데이트를 거절한다. 원격 호스트가 켜진 Windows PC에는 원격으로 깔 수 있다(4.5).
 2. 새 버전을 빌드해 서명하고, 설치 파일을 `--url`에 적은 주소에, `<설치 파일>.update.json`을 서버의 `<data_dir>/updates/<os>/<channel>.json`에 둔다.
 3. 콘솔에서 업데이트, 대상(모든 기기 또는 고른 기기), 나눠서 시작(바로~하루)을 고르고 시작한다. 고른 기기 몇 대로 먼저 시험하고 전체로 넓힌다.
 
@@ -300,8 +300,27 @@ cargo run -p mesh-update --bin mesh-update-sign -- verify stable.json --pubkeys 
 - 받기 실패는 다섯 번까지 다시 해 보고, 서명·버전 문제나 설치 뒤에도 버전이 그대로인 경우는 바로 실패로 끝낸다. 실패한 기기는 같은 배포를 다시 시도하지 않는다. 새 배포를 시작하면 다시 시도한다. 설치 기록은 `<state_dir>/update.log`.
 - Linux(출구 노드)는 설치 파일이 없어 지원하지 않는다. 신호를 받으면 실패로 보고한다.
 
-### 4.5 남은 일
+### 4.5 구형 Windows 기기 전환 (`term-cli push-setup`)
 
+중앙 배포를 모르는 구형 기기에 관리자 PC(macOS·Windows·Linux)에서 새 설치 파일을 올려 깐다. 대상 PC의 Sumunjang Remote 호스트에 내장 SSH·SFTP 모듈(`term-proto-ssh`, `term-proto-sftp`)로 접속하므로 어느 쪽에도 OpenSSH가 필요 없다. 코드: `crates/term/term-cli/src/push.rs`와 `push_*.ps1`.
+
+```sh
+cd crates/term && cargo build --release -p term-cli
+target/release/term-cli push-setup sumunjang-0.2.0-windows-x64-setup.exe kim@10.0.0.5   # 한 대로 먼저 시험
+target/release/term-cli push-setup --check kim@10.0.0.5                                 # 몇 분 뒤 버전 확인
+target/release/term-cli push-setup --hosts pcs.txt sumunjang-0.2.0-windows-x64-setup.exe  # 한 줄에 사용자@호스트[:포트]
+```
+
+- 조건: 원격 호스트가 켜져 있고, 그 주인 계정이 관리자이며 Windows에 로그인돼 있어야 한다(잠금은 괜찮다). 꺼진 PC, 원격 호스트가 없는 PC, macOS는 직접 설치한다.
+- 설치 파일은 0.1.0보다 높은 버전이고 **릴리스 공개키가 들어 있어야** 한다. 키가 없는 판을 깔면 그 뒤의 중앙 배포가 모두 거절되는데, 이 명령은 키가 들었는지 알지 못한다.
+- 비밀번호는 PC마다 묻고 저장하지 않는다. 틀려도 다시 시도하지 않는다(쌓이면 대상 PC가 이 주소를 막는다).
+- 처음 보는 PC의 호스트 키는 묻지 않고 `known_hosts`에 적고, 바뀐 키는 거절한다(원격접속 앱과 같은 규칙). 비밀번호를 보내므로 메시나 믿는 망에서만 쓴다.
+- 동작: 주인의 홈에 올린 뒤 관리자만 쓸 수 있는 `Program Files\Sumunjang\update`로 옮겨 SHA-256을 확인하고, SYSTEM 예약 작업 `SumunjangPushSetup`으로 `/SERVICEUPDATE` 설치를 띄운다(4.4와 같은 방식). 설치가 원격 호스트를 멈춰 SSH가 끊겨도 이어진다. 작업은 하루 뒤 스스로 지워진다.
+- "설치를 시작했습니다"는 끝났다는 뜻이 아니다. `--check`나 콘솔에서 버전을 확인한다. 설치 기록은 `%ProgramData%\Sumunjang\update.log`.
+
+### 4.6 남은 일
+
+- `push-setup`의 Windows 쪽(예약 작업 등록과 실제 설치) 확인. 접속·업로드·답 처리만 macOS의 루프백 서버와 가짜 `powershell.exe`로 시험했다.
 - 실제 기기 확인: macOS·Windows에서 설치 파일로 끝까지 올려 보기, `/SERVICEUPDATE`를 넣은 설치 스크립트의 Windows 빌드. 지금까지의 시험은 설치기만 가짜로 바꾼 것이다.
 - 실제 릴리스 키 발급과 보관 장소 결정(없으면 어떤 기기도 올라가지 않는다).
 - 콘솔에서 업데이트 정보 올리기, 앱 화면의 "업데이트됨, 다시 시작" 알림.

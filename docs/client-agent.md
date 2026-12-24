@@ -286,7 +286,7 @@ sudo mesh-agent ctl disconnect             # 테이블·경로·DNS가 사라지
 - 재로그인이 필요할 때(`needs_login`) 마지막 맵으로 엔진이 계속 돈다. 자동으로 끊을지 정책이 필요하다.
 - 등록 토큰(5분 1회용) 흐름, 서버 서명 메시지 검증, HTTP/2 스트림(서버도 아직 long-poll).
 - macOS `os_version`.
-- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 중앙 배포는 실제 기기에서 끝까지 올려 보는 확인이 남았다(installer.md 4.5).
+- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 중앙 배포는 실제 기기에서 끝까지 올려 보는 확인이 남았다(installer.md 4.6).
 
 ## 11. FortiGate SSL VPN 엔진
 
