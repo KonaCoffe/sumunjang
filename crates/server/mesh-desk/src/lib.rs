@@ -45,10 +45,10 @@ pub fn catalog(
     let me = devices.iter().find(|d| d.device_id == caller)?;
     let my_addrs: Vec<IpAddr> = me.addresses.iter().map(|n| n.addr()).collect();
     let own = |d: &DeviceInfo| d.device_id != me.device_id && d.user_sub.is_some() && d.user_sub == me.user_sub;
-    // 내 장비 가운데 원격 호스트를 켠 것.
+    // 원격 호스트를 켠 내 장비. 최고 관리자에게는 모든 장비.
     let hosts: BTreeMap<&str, (&DeviceInfo, RemoteHostReport)> = devices
         .iter()
-        .filter(|d| own(d))
+        .filter(|d| own(d) || (me.super_admin && d.device_id != me.device_id))
         .filter_map(|d| Some((d.device_id.as_str(), (d, remote_host(&d.device_id).filter(|h| h.enabled)?))))
         .collect();
     let mut seen = BTreeSet::new();
@@ -116,8 +116,9 @@ pub fn catalog(
             os: Some(d.os),
             online: d.online,
             description: String::new(),
-            own: true,
-            sso: h.sso,
+            own: own(d),
+            // 비밀번호 없는 접속은 최고 관리자라도 자기 장비에만 된다.
+            sso: own(d) && h.sso,
         });
     }
     targets.sort_by(|a, b| (&a.name, a.method, &a.service_id).cmp(&(&b.name, b.method, &b.service_id)));

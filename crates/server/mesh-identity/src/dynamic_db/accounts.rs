@@ -108,6 +108,18 @@ impl DynamicDatabaseEngine {
         anyhow::bail!("{base}와 겹치지 않는 관리자 아이디를 찾지 못했습니다")
     }
 
+    /// 활성 최고 관리자의 `sub`.
+    pub fn super_admin_subs(&self) -> Result<std::collections::HashSet<String>> {
+        let accounts = self.list_admin_accounts()?;
+        Ok(accounts
+            .iter()
+            .filter(|a| a.enabled && a.role == ROLE_SUPER_ADMIN)
+            .filter_map(|a| self.active_user(&a.admin_id))
+            .filter(|u| admin_role_of(&u.roles) == Some(ROLE_SUPER_ADMIN))
+            .map(|u| u.sub)
+            .collect())
+    }
+
     /// 활성 사용자 한 명. 스냅샷을 쓰고, `direct_sql` 모드(스냅샷 없음)면 DB에 바로 묻는다.
     fn active_user(&self, username: &str) -> Option<UserInfo> {
         let key = username.trim().to_ascii_lowercase();

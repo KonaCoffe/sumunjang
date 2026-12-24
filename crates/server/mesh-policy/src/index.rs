@@ -264,6 +264,7 @@ impl Index {
                 rules.push(AccessIx { id: mesh_proto::remote::AUTO_RULE.into(), sources, targets });
             }
         }
+        rules.extend(self.super_admin_rule());
         for rule in rules {
             let ai = self.access.len();
             for &s in &rule.sources {
@@ -274,6 +275,22 @@ impl Index {
             }
             self.access.push(rule);
         }
+    }
+
+    /// 최고 관리자의 활성 기기에서 모든 활성 기기의 원격 접속 포트로. 로그인은 대상 기기가 따로 확인한다.
+    fn super_admin_rule(&self) -> Option<AccessIx> {
+        let active = || self.devices.iter().enumerate().filter(|(i, _)| self.active[*i]);
+        let sources: Vec<usize> = active().filter(|(_, d)| d.super_admin && d.user_sub.is_some()).map(|(i, _)| i).collect();
+        if sources.is_empty() {
+            return None;
+        }
+        let targets = active()
+            .map(|(host, d)| {
+                let ports: BTreeSet<u16> = mesh_proto::remote::REMOTE_PORTS.into_iter().chain(d.remote_port.filter(|p| *p != 0)).collect();
+                TargetIx { host, dst: d.addresses.clone(), proto: Proto::Tcp, ports: ports.into_iter().map(PortRange::single).collect(), via_router: false }
+            })
+            .collect();
+        Some(AccessIx { id: mesh_proto::remote::ADMIN_RULE.into(), sources, targets })
     }
 
     fn push_subnet(&self, out: &mut Vec<TargetIx>, cidr: IpNet, router: Option<&str>, proto: Proto, ports: &[PortRange]) {

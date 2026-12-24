@@ -37,6 +37,7 @@ fn dev(id: &str, user: Option<&str>, addr: &str) -> DeviceInfo {
         tags: vec![],
         online: true,
         remote_port: None,
+        super_admin: false,
     }
 }
 

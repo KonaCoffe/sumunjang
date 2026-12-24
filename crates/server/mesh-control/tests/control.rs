@@ -69,6 +69,18 @@ async fn register(app: &Router, sso: &str, k: NodeKey, host: &str) -> RegisterRe
     serde_json::from_value(v).unwrap()
 }
 
+#[tokio::test]
+async fn super_admins_are_marked_until_they_lose_the_role() {
+    let (c, app) = setup();
+    register(&app, "sso-u1", key(1), "pc").await;
+    let sub = c.devices()[0].user_sub.clone().unwrap();
+    assert!(!c.devices()[0].super_admin);
+    c.set_super_admins([sub].into());
+    assert!(c.devices()[0].super_admin);
+    c.set_super_admins(Default::default());
+    assert!(!c.devices()[0].super_admin);
+}
+
 async fn get_map(app: &Router, token: &str, since: u64, timeout: u32) -> (StatusCode, Option<NetMap>) {
     let uri = format!("{}?since={since}&timeout_secs={timeout}", mesh_proto::paths::MAP);
     let (s, v) = call(app, "GET", &uri, token, None).await;

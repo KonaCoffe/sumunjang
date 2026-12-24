@@ -37,6 +37,8 @@ pub struct ControlConfig {
     pub tag_owners: HashMap<String, Vec<String>>,
     /// 같은 사용자의 기기끼리 원격 접속 포트를 규칙 없이 연다(로그인은 따로 확인한다). 기본 켜짐.
     pub auto_remote: bool,
+    /// 최고 관리자의 기기에서 모든 기기의 원격 접속 포트로 규칙 없이 닿게 한다(로그인은 따로 확인한다). 기본 켜짐.
+    pub super_admin_remote: bool,
 }
 
 impl Default for ControlConfig {
@@ -57,6 +59,7 @@ impl Default for ControlConfig {
             relays: vec![],
             tag_owners: HashMap::new(),
             auto_remote: true,
+            super_admin_remote: true,
         }
     }
 }
