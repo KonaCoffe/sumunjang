@@ -5,6 +5,7 @@ use std::io;
 use std::sync::Arc;
 
 use term_model::Conn;
+use term_proto_ssh::keylogin::{KeyLogin, KeyLoginError};
 use term_proto_ssh::{Connection, Ssh};
 use term_session::{BoxFuture, Control, Creds, OpenError, Opener, Size, Stream};
 use tokio::io::{AsyncWrite, AsyncWriteExt, WriteHalf, split};
@@ -32,7 +33,7 @@ fn agent_of(c: &Conn) -> Result<Agent, OpenError> {
     match c.int("agentPort") {
         0 => {
             let cmd = c.str("agentCommand").trim();
-            Ok(Agent::Exec(if cmd.is_empty() { "term-cli agent" } else { cmd }.to_owned()))
+            Ok(Agent::Exec(if cmd.is_empty() { DEFAULT_AGENT } else { cmd }.to_owned()))
         }
         p => u16::try_from(p)
             .map(Agent::Port)
@@ -54,23 +55,37 @@ impl Remote {
         let agent = agent_of(c)?;
         term_session::log::line("remote", format!("starting {}:{} with agent {agent:?}", c.host, c.effective_port()));
         let conn = self.ssh.connect(c, cr).await?;
-        let bytes = match &agent {
-            Agent::Exec(cmd) => boxed(conn.exec(cmd).await),
-            Agent::Port(p) => boxed(conn.tcp("127.0.0.1", *p).await),
-        };
-        match bytes {
-            Ok((read, write)) => {
-                term_session::log::line("remote", "agent stream ready, waiting for its first bytes");
-                Ok(Stream {
-                output: read,
-                control: Arc::new(Link { write: Mutex::new(write), conn }),
-                })
-            }
-            Err(e) => {
-                term_session::log::line("remote", format!("agent stream failed: {e}"));
-                conn.close().await;
-                Err(e)
-            }
+        attach(conn, &agent).await
+    }
+
+    /// Opens the desktop of `host:port` with a one-time key; see [`term_proto_ssh::keylogin`].
+    pub async fn open_with_key(&self, host: &str, port: u16, login: &KeyLogin<'_>) -> Result<Stream, KeyLoginError> {
+        term_session::log::line("remote", format!("starting {host}:{port} with a one-time key"));
+        let conn = self.ssh.connect_with_key(host, port, login).await?;
+        Ok(attach(conn, &Agent::Exec(DEFAULT_AGENT.to_owned())).await?)
+    }
+}
+
+const DEFAULT_AGENT: &str = "term-cli agent";
+
+/// Reaches the agent over an authenticated connection.
+async fn attach(conn: Connection, agent: &Agent) -> Result<Stream, OpenError> {
+    let bytes = match agent {
+        Agent::Exec(cmd) => boxed(conn.exec(cmd).await),
+        Agent::Port(p) => boxed(conn.tcp("127.0.0.1", *p).await),
+    };
+    match bytes {
+        Ok((read, write)) => {
+            term_session::log::line("remote", "agent stream ready, waiting for its first bytes");
+            Ok(Stream {
+            output: read,
+            control: Arc::new(Link { write: Mutex::new(write), conn }),
+            })
+        }
+        Err(e) => {
+            term_session::log::line("remote", format!("agent stream failed: {e}"));
+            conn.close().await;
+            Err(e)
         }
     }
 }

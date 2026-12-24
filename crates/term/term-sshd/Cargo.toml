@@ -38,3 +38,7 @@ tempfile = "3"
 [[test]]
 name = "sshd"
 path = "../tests/sshd.rs"
+
+[[test]]
+name = "keylogin"
+path = "../tests/keylogin.rs"
