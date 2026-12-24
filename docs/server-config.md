@@ -30,7 +30,8 @@
 | `public_url` | 없음 | 외부에 보이는 기준 URL. SSO issuer, 기본 중계 주소(`wss://호스트/api/v1/mesh/relay`) |
 | `data_dir` | `data` | 상태 파일: `mesh.db`, `identity/`, `edge/`. 앱 설치 파일은 `downloads/`에 둔다(아래) |
 | `stun_listen` | 없음 | STUN(UDP). 예: `0.0.0.0:3478` |
-| `control` | `ControlConfig::default()` | 주소 풀(`ipv4_pool`, `ipv6_prefix`, `reserved_ipv4`), 키 수명, DNS, 중계 목록 등 |
+| `control` | `ControlConfig::default()` | 주소 풀(`ipv4_pool`, `ipv6_prefix`, `reserved_ipv4`), 키 수명, DNS, 중계 목록 등. `auto_remote`(기본 `true`)는 같은 사용자의 장비끼리 원격 포트를 규칙 없이 연다. 끄면 접근 규칙이 연 곳만 닿는다 |
+| `remote_login_clients` | `["sumunjang-app"]` | 비밀번호 없는 원격 접속을 요청할 수 있는 OAuth 클라이언트 ID. 앱의 `client_id`를 바꾸면 함께 바꾸고, 비우면 이 기능을 끈다([remote-sso-login.md](remote-sso-login.md)) |
 | `edge` | 없음 | 내장 HTTPS. 없으면 `listen`만 연다(앞단 프록시 뒤) |
 
 ## `edge` (`mesh-edge`)

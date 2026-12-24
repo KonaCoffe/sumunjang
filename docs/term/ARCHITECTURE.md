@@ -200,7 +200,8 @@ A dropped option is silent: the launch still succeeds. The pairs are the Rust co
 `term-cli sshd [--port N] [--agent-port N]` listens on 0.0.0.0, port 2222 by default, until killed. It
 writes diagnostics to stderr only and exits non-zero when the port cannot be bound. It runs only on Windows.
 
-- Login is by password only, checked with `LogonUserW` as a network logon. Only the account that runs the
+- Login is by password (or, on a sumunjang client, by a one-time key that `mesh-agent` approves, see
+  [SERVICE-DESIGN.md](SERVICE-DESIGN.md) rule 1), checked with `LogonUserW` as a network logon. Only the account that runs the
   server is accepted, named bare, as `DOMAIN\user` or as `user@domain`, in any case. Empty passwords are
   refused. Each failure takes about a second. The third failure on a connection ends it. Ten failures from
   one address within ten minutes block that address for ten minutes. A connection that has not logged in

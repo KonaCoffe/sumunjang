@@ -24,6 +24,7 @@
 | GET | `/api/v1/console/updates` | `UpdatesOverview`(중앙 배포, 아래) |
 | POST | `/api/v1/console/updates/rollouts` | `NewRollout` → 201 `Rollout`. 올려 둔 버전과 다르면 409(`no_update`, `version_changed`, `expired`) |
 | DELETE | `/api/v1/console/updates/rollouts/{id}` | 배포 중지. 204, 진행 중이 아니면 404 |
+| GET | `/api/v1/console/remote-audit?offset=0&limit=100` | `Page<RemoteAudit>`(`limit` 최대 500, 새것 먼저). 비밀번호 없는 원격 접속 기록 |
 | GET | `/api/v1/console/events` | SSE(아래) |
 
 ```ts
@@ -74,6 +75,16 @@ interface UpdatesOverview {
              rollout_id: number | null; progress: "pending" | "in_progress" | "done" | "failed" | null }[];
 }
 ```
+
+```ts
+interface RemoteAudit { id: number; at: number;
+                        event: "issued" | "redeemed" | "refused";   // 허가 발급, 사용, 거절
+                        reason: string;                             // 거절 이유 코드(mesh-desk/src/login.rs)
+                        user_sub: string; user_name: string | null;
+                        from_device: string; from_name: string; to_device: string; to_name: string }  // 이름은 기록한 때의 것
+```
+
+최근 20,000건만 남긴다. 토큰과 키는 담지 않는다.
 
 ## 실시간: `GET /api/v1/console/events`
 

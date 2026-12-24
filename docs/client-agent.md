@@ -91,6 +91,9 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 | `{"cmd":"ac_set_auto","name":"office","enabled":true}` | operator | `{}`. 서비스가 시작될 때 자동 연결(11.5) |
 | `{"cmd":"axgate","op":"list"\|"status",…}` / `{"cmd":"axgate","op":"import"\|"connect"\|"disconnect"\|"remove"\|"set_auto",…}` | viewer / operator | AXGate SSL VPN(13장) |
 | `{"cmd":"remote_host","op":"status"}` / `{"cmd":"remote_host","op":"enable","owner":"PC\\me","port":2222,"password":"…","windows_password":false}` / `{"cmd":"remote_host","op":"disable"}` | viewer / admin | 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(Windows만). agent 옆 `term-cli.exe service install --owner <owner> --port <port>`/`service uninstall`을 실행하고 `{state, port, owner, has_password}`를 준다. `state`는 `running`/`stopped`/`not_installed`, Windows가 아니면 `unsupported`(켜기·끄기는 오류). 꺼져 있을 때 `port`는 권하는 빈 포트(22, 2222, 2223, 2224 순)다. 켜져 있을 때 `enable`은 설정을 바꾼다(열린 원격 세션은 끊긴다). `owner`는 이 PC에 있는 Windows 사용자 계정 하나. `port`를 빼면 앞서 정한 값(처음이면 22), 다른 프로그램이 쓰는 포트면 아무것도 바꾸지 않고 오류. `password`는 원격 접속 전용 비밀번호(8자 이상)로 term-cli의 표준 입력으로만 넘기고 해시만 저장된다. 빼면 앞서 정한 것을 그대로 두고, `windows_password: true`면 지우고 Windows 비밀번호로 로그인한다. 전용 비밀번호가 있는데 계정을 바꾸면 새 비밀번호를 함께 정해야 한다 |
+| `{"cmd":"remote_host","op":"set_sso","enabled":true}` / `{"cmd":"remote_host","op":"forget","node_key":"…"}` | admin | 내 다른 장비가 비밀번호 없이 이 PC 화면에 들어오는 것을 허용·금지, 확인한 장비 빼기([remote-sso-login.md](remote-sso-login.md)). 기본은 꺼짐이고, 끄면 확인한 장비 목록도 지운다. `status`의 `sso`는 `{enabled, trusted:[{node_key,name,added_at}], active:[{name,since}]}`이고 원격 호스트가 꺼져 있으면 `null` |
+| `{"cmd":"remote_host","op":"sso_check" / "sso_trust" / "sso_alive", …}` | admin | 원격 호스트 서비스만 쓴다: 이 SSH 공개키와 출발 주소를 받아도 되는지, 비밀번호를 확인한 장비 기록, 열린 세션을 이어도 되는지 |
+| `{"cmd":"desk"}` | viewer | 이 기기에서 접속할 수 있는 원격 대상(`GET /api/v1/me/desk`를 기기 토큰으로 받아 그대로 준다) |
 
 응답: `{"ok":true,"data":…}` 또는 `{"ok":false,"error":"…"}`.
 
