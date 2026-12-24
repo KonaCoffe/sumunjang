@@ -825,5 +825,22 @@
   "updates.state.waiting": "차례 대기",
   "updates.state.downloading": "받는 중",
   "updates.state.installing": "설치 중",
-  "updates.state.idle": "배포 없음"
+  "updates.state.idle": "배포 없음",
+  "audit.tab.remote": "원격 접속",
+  "remoteAudit.lead": "같은 계정의 장비끼리 비밀번호 없이 접속한 기록입니다. 비밀번호로 접속한 기록은 여기에 없습니다.",
+  "remoteAudit.event": "결과",
+  "remoteAudit.from": "출발 장비",
+  "remoteAudit.to": "대상 PC",
+  "remoteAudit.reason": "이유",
+  "remoteAudit.issued": "허가 발급",
+  "remoteAudit.redeemed": "허가 사용",
+  "remoteAudit.refused": "거절",
+  "remoteAudit.why.user": "사용할 수 없는 사용자",
+  "remoteAudit.why.device": "그 사용자의 장비가 아니거나 등록되지 않은 장비",
+  "remoteAudit.why.same_device": "자기 자신에게 접속",
+  "remoteAudit.why.not_allowed": "대상 PC가 비밀번호 없는 접속을 켜지 않음",
+  "remoteAudit.why.policy": "정책이 막음",
+  "remoteAudit.why.key": "잘못되었거나 이미 쓰인 키",
+  "remoteAudit.why.no_grant": "유효한 허가 없음(만료되었거나 이미 씀)",
+  "remoteAudit.why.mismatch": "다른 장비에 준 허가"
 }

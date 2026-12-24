@@ -18,7 +18,7 @@ import type {
   ActiveSession, AdminRole, IssueKeyRequest, LoginLock, RevokeSessions, SignInRequest, SsoApp, SsoAuditQuery, SsoConfig,
   DiagKind, NotificationPrefs, SqlPreview, SsoHubEvent, SsoUser, UserSyncRequest,
   NewSsoUser,
-  DeviceUpdateView, NewRollout, Rollout, UpdatesOverview,
+  DeviceUpdateView, NewRollout, RemoteAuditEntry, Rollout, UpdatesOverview,
 } from './types';
 import { KIND_OF } from './types';
 
@@ -254,6 +254,15 @@ export class MockApi implements ConsoleApi {
     this.devs = this.devs.filter((d) => d.device_id !== id);
     if (this.devs.length === before) throw new ApiFailure(404, 'not_found', '기기를 찾을 수 없습니다.');
     this.emitDevices([], [id]);
+  }
+  async remoteAudit(q?: ListQuery): Promise<Page<RemoteAuditEntry>> {
+    await delay(80); this.need();
+    const [a, b] = this.devs;
+    const at = Math.floor(Date.now() / 1000);
+    const row = (id: number, event: RemoteAuditEntry['event'], reason = ''): RemoteAuditEntry => ({
+      id, at: at - (4 - id) * 60, event, reason, user_sub: 'kim', user_name: '김하나', from_device: a.device_id, from_name: a.name, to_device: b.device_id, to_name: b.name,
+    });
+    return { items: [row(3, 'refused', 'not_allowed'), row(2, 'redeemed'), row(1, 'issued')], total: 3, offset: q?.offset ?? 0, limit: q?.limit ?? 100 };
   }
   private available = [
     { os: 'macos' as const, channel: 'stable', version: '0.2.0', published_at: Math.floor(Date.now() / 1000) - 7200, expired: false, notes: '원격 접속 안정성 개선' },
