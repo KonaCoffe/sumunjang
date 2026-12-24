@@ -9,6 +9,7 @@ import type {
   DiagKind, DiagResult, NotificationPrefs, SamlSp, SqlPreview, SqlRunResult, SsoHubEvent, SsoOverview, SyncStatus,
   UserSyncRequest, UserSyncResult,
   NewSsoUser, SsoUserCreated, SsoUserDeleted,
+  NewRollout, Rollout, UpdatesOverview,
 } from './types';
 
 export type SessionLost = 'expired' | 'unauthorized';
@@ -37,6 +38,9 @@ export interface ConsoleApi {
   device(id: string): Promise<ConsoleDevice>;
   deleteDevice(id: string): Promise<void>;
   expireUser(sub: string): Promise<{ expired: number }>;
+  updates(): Promise<UpdatesOverview>;
+  startRollout(r: NewRollout): Promise<Rollout>;
+  stopRollout(id: number): Promise<void>;
 
   // ── 기준정보(/api/v1/directory) ──
   list<S extends Seg>(seg: S, q?: ListQuery): Promise<Page<Segs[S]>>;

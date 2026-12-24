@@ -18,6 +18,7 @@ import type {
   ActiveSession, AdminRole, IssueKeyRequest, LoginLock, RevokeSessions, SignInRequest, SsoApp, SsoAuditQuery, SsoConfig,
   DiagKind, NotificationPrefs, SqlPreview, SsoHubEvent, SsoUser, UserSyncRequest,
   NewSsoUser,
+  DeviceUpdateView, NewRollout, Rollout, UpdatesOverview,
 } from './types';
 import { KIND_OF } from './types';
 
@@ -253,6 +254,48 @@ export class MockApi implements ConsoleApi {
     this.devs = this.devs.filter((d) => d.device_id !== id);
     if (this.devs.length === before) throw new ApiFailure(404, 'not_found', '기기를 찾을 수 없습니다.');
     this.emitDevices([], [id]);
+  }
+  private available = [
+    { os: 'macos' as const, channel: 'stable', version: '0.2.0', published_at: Math.floor(Date.now() / 1000) - 7200, expired: false, notes: '원격 접속 안정성 개선' },
+    { os: 'windows' as const, channel: 'stable', version: '0.2.0', published_at: Math.floor(Date.now() / 1000) - 7200, expired: false, notes: '' },
+  ];
+  private rollouts: Rollout[] = [];
+  async updates(): Promise<UpdatesOverview> {
+    await delay(80); this.need();
+    const devices = this.devs.map((d, i): DeviceUpdateView => {
+      const old = i % 11 === 5; // 중앙 배포를 모르는 옛 agent
+      const r = old ? undefined : this.rollouts.find((x) => !x.stopped_at && x.os === d.os && (!x.device_ids.length || x.device_ids.includes(d.device_id)));
+      const step = r ? (d.online ? (['done', 'in_progress', 'done', 'failed'] as const)[i % 4] : 'pending') : null;
+      const version = step === 'done' && r ? r.version : '0.1.0';
+      const state = step === 'done' ? 'installed' : step === 'in_progress' ? 'downloading' : step === 'failed' ? 'failed' : 'idle';
+      return {
+        device_id: d.device_id, name: d.name, os: d.os, online: d.online, version,
+        update: old ? null : { agent_version: version, channel: 'stable', state, rollout_id: r?.id ?? null, detail: step === 'failed' ? '이 빌드에는 릴리스 공개키가 없어 업데이트를 확인할 수 없습니다' : '', updated_at: Math.floor(Date.now() / 1000) },
+        rollout_id: r?.id ?? null, progress: step,
+      };
+    });
+    const rollouts = this.rollouts.map((r) => {
+      const of = devices.filter((d) => d.rollout_id === r.id);
+      const n = (p: DeviceUpdateView['progress']) => of.filter((d) => d.progress === p).length;
+      return { ...r, counts: r.stopped_at ? null : { total: of.length, pending: n('pending'), in_progress: n('in_progress'), done: n('done'), failed: n('failed') } };
+    });
+    return clone({ available: this.available, rollouts, devices });
+  }
+  async startRollout(r: NewRollout) {
+    await delay(150); this.need();
+    const a = this.available.find((x) => x.os === r.os && x.channel === r.channel);
+    if (a?.version !== r.version) throw new ApiFailure(409, 'version_changed', '올려 둔 업데이트가 다릅니다. 새로 고친 뒤 다시 시작하세요.');
+    const now = Math.floor(Date.now() / 1000);
+    for (const x of this.rollouts) if (!x.stopped_at && x.os === r.os && x.channel === r.channel) { x.stopped_at = now; x.stopped_by = this.user; }
+    const made: Rollout = { ...r, id: this.rollouts.length + 1, created_by: this.user, created_at: now, stopped_by: null, stopped_at: null };
+    this.rollouts.unshift(made);
+    return clone(made);
+  }
+  async stopRollout(id: number) {
+    await delay(150); this.need();
+    const r = this.rollouts.find((x) => x.id === id && !x.stopped_at);
+    if (!r) throw new ApiFailure(404, 'not_found', '진행 중인 배포가 아닙니다.');
+    r.stopped_at = Math.floor(Date.now() / 1000); r.stopped_by = this.user;
   }
   async expireUser(sub: string) {
     await delay(150); this.need();
