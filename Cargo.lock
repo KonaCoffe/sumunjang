@@ -2129,7 +2129,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine-anyconnect"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "engine-anyconnect",
  "engine-mesh",
@@ -2153,7 +2153,7 @@ dependencies = [
 
 [[package]]
 name = "engine-axgate"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -2184,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "engine-fortinet"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "engine-mesh",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "engine-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "boringtun",
  "futures-util",
@@ -2227,7 +2227,7 @@ dependencies = [
 
 [[package]]
 name = "engine-tailscale"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "engine-mesh",
  "ipnet",
@@ -4328,7 +4328,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-agent"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4365,7 +4365,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-common"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2 0.5.3",
  "base64 0.22.1",
@@ -4382,7 +4382,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-console"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4396,7 +4396,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-control"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4422,7 +4422,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-desk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "ipnet",
@@ -4435,7 +4435,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-directory"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "chrono",
@@ -4455,7 +4455,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-edge"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -4482,7 +4482,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-gateway"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ipnet",
  "mesh-proto",
@@ -4492,7 +4492,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-identity"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -4545,7 +4545,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-policy"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ipnet",
  "mesh-proto",
@@ -4554,7 +4554,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-prefs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "mesh-proto",
@@ -4567,7 +4567,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-proto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "ipnet",
@@ -4578,7 +4578,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-relay"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "crypto_box",
@@ -4593,7 +4593,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rusqlite",
  "thiserror 1.0.69",
@@ -4601,7 +4601,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-tray-agent"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -4620,7 +4620,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-ts-compat"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4654,7 +4654,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-update"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -4674,7 +4674,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-vault"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "security-framework 3.7.0",
  "serde",
@@ -5832,7 +5832,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ipnet",
  "libc",
@@ -7785,7 +7785,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sumunjang-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7838,7 +7838,7 @@ dependencies = [
 
 [[package]]
 name = "sumunjang-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
