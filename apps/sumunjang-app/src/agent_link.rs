@@ -96,6 +96,7 @@ struct FakeState {
     name: String,
     user_routes: Vec<serde_json::Value>,
     remote_host: Option<mesh_agent::agent::remote_host::HostConfig>,
+    remote_sso: bool,
 }
 
 #[async_trait]
@@ -116,6 +117,7 @@ impl AgentLink for FakeLink {
         };
         match req {
             Request::Status => Ok(status(&s)),
+            Request::Desk => Ok(serde_json::json!({ "generation": 1, "device_id": "dev-fake", "targets": [] })),
             Request::Login { token, hostname } => {
                 if token.is_empty() {
                     return Err(LinkError::Agent("토큰이 비어 있습니다".into()));
@@ -183,13 +185,18 @@ impl AgentLink for FakeLink {
                         let old = s.remote_host.take();
                         let port = port.or(old.as_ref().map(|o| o.port)).unwrap_or(DEFAULT_PORT);
                         let has_password = !windows_password && (password.is_some() || old.is_some_and(|o| o.has_password));
-                        s.remote_host = Some(HostConfig { owner, port, has_password });
+                        s.remote_host = Some(HostConfig { owner, port, has_password, host_key: String::new() });
                     }
-                    RhOp::Disable => s.remote_host = None,
+                    RhOp::Disable => (s.remote_host, s.remote_sso) = (None, false),
+                    RhOp::SetSso { enabled } => s.remote_sso = enabled,
+                    RhOp::Forget { .. } => {}
+                    RhOp::SsoCheck { .. } | RhOp::SsoTrust { .. } | RhOp::SsoAlive { .. } => {
+                        return Err(LinkError::Agent("원격 호스트만 부르는 요청입니다".into()));
+                    }
                 }
                 Ok(match &s.remote_host {
-                    Some(c) => serde_json::json!({ "state": "running", "port": c.port, "owner": c.owner, "has_password": c.has_password }),
-                    None => serde_json::json!({ "state": "not_installed", "port": DEFAULT_PORT, "owner": null, "has_password": false }),
+                    Some(c) => serde_json::json!({ "state": "running", "port": c.port, "owner": c.owner, "has_password": c.has_password, "sso": { "enabled": s.remote_sso, "trusted": [], "active": [] } }),
+                    None => serde_json::json!({ "state": "not_installed", "port": DEFAULT_PORT, "owner": null, "has_password": false, "sso": null }),
                 })
             }
         }

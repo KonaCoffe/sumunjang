@@ -30,7 +30,10 @@ elevated, persistent code; everything else in the app stays user-level.
 
 Whoever writes this must keep every one of these. They are not suggestions:
 
-1. **One owner account, password only.** Exactly the account named at install time.
+1. **One owner account, password only, with one exception.** Exactly the account named at install time.
+   The exception is off by default: on a sumunjang client, a connection as `sumunjang-sso` with a one-time key may open
+   the desktop agent and nothing else (no shell, command or SFTP). `mesh-agent` decides, over a pipe whose owner and
+   server process must both be SYSTEM. No answer means no. See `docs/remote-sso-login.md`.
    `term-sshd` already enforces this (`term-sshd/src/auth.rs`); the service reuses it
    unchanged.
 2. **Shell and sftp run as the owner, never as SYSTEM.** Use the owner's logon token
@@ -70,7 +73,7 @@ On a sumunjang client the Windows installer and `mesh-agent` (IPC `remote_host`)
 - `service uninstall`, `service start`, `service stop` — needs elevation.
 - `service status` — no elevation needed; prints `not-installed` / `stopped` / `running`
   and exits 1/2/0 respectively. Callers (the installer, `mesh-agent`) rely on this contract.
-- `service config` — needs elevation; prints `{"owner", "port", "has_password"}` as one JSON line, never the hash.
+- `service config` — needs elevation; prints `{"owner", "port", "has_password", "host_key"}` (public host key) as one JSON line, never the hash.
 - `service run` — the SCM entry point (`StartServiceCtrlDispatcherW`). Add
   `service run --console` so the same logic runs in the foreground for testing without
   installing anything.

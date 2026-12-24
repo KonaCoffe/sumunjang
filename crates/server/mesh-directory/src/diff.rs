@@ -195,6 +195,8 @@ mod tests {
             user_groups: vec![],
             tags: vec![],
             online: true,
+            remote_port: None,
+            super_admin: false,
         }
     }
 

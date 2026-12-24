@@ -2,6 +2,7 @@
 
 mod agent;
 mod forward;
+pub mod keylogin;
 pub mod known_hosts;
 pub mod options;
 
@@ -14,7 +15,7 @@ use futures_util::stream;
 use term_model::Conn;
 use term_session::{BoxFuture, Control, Creds, OpenError, Opener, Size, Stream};
 use russh::client::{self, ChannelOpenHandle, Handle, Msg, Session};
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
+use russh::keys::{PrivateKey, PublicKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_secret_key};
 use russh::{
     Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf, ChannelWriteHalf, Disconnect,
     Preferred, Pty, compression,
@@ -140,6 +141,7 @@ impl Ssh {
             host: host.to_owned(),
             port,
             policy: opts.host_key_check,
+            pinned: None,
             agent: hooks.agent,
             remote: hooks.remote,
         }
@@ -535,6 +537,8 @@ struct Client {
     host: String,
     port: u16,
     policy: HostKeyCheck,
+    /// Only this host key is accepted, and known_hosts is neither read nor written.
+    pinned: Option<PublicKey>,
     agent: Option<String>,
     remote: Vec<RemoteTarget>,
 }
@@ -559,6 +563,12 @@ impl client::Handler for Client {
                 "the server sent a host certificate; certificates are not supported".into(),
             ));
         };
+        if let Some(pinned) = &self.pinned {
+            if pinned.key_data() == key.key_data() {
+                return Ok(true);
+            }
+            return Err(ClientError::HostKey(format!("{} is not the PC it should be: its host key differs", self.host)));
+        }
         self.known_hosts
             .check(&self.host, self.port, key, self.policy)
             .map_err(ClientError::HostKey)?;

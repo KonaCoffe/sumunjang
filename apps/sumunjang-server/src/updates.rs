@@ -13,7 +13,8 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use mesh_proto::update::{is_channel_name, SignedManifest, FORMAT, OSES};
+use mesh_proto::update::{is_channel_name, SignedManifest, UpdateManifest, FORMAT, OSES};
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -44,6 +45,54 @@ async fn manifest(State(dir): State<Arc<PathBuf>>, Path((os, channel)): Path<(St
         }
     }
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-cache")], bytes).into_response()
+}
+
+/// 올려 둔 업데이트 하나(관리 콘솔 표시용).
+///
+/// 서명은 확인하지 않는다(서버에는 릴리스 공개키가 없다). 믿을지는 기기가 정한다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Available {
+    pub os: String,
+    pub channel: String,
+    pub version: String,
+    pub published_at: u64,
+    pub expired: bool,
+    pub notes: String,
+}
+
+/// `<dir>/<os>/<channel>.json`을 모두 읽는다. 읽지 못하거나 폴더·이름과 내용이 다른 파일은 건너뛴다.
+pub async fn available(dir: &std::path::Path) -> Vec<Available> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut out = vec![];
+    for os in OSES {
+        let Ok(mut rd) = tokio::fs::read_dir(dir.join(os)).await else { continue };
+        while let Ok(Some(e)) = rd.next_entry().await {
+            let path = e.path();
+            let channel = path.file_stem().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            if path.extension().is_none_or(|x| x != "json") || !is_channel_name(&channel) {
+                continue;
+            }
+            let manifest = tokio::fs::read(&path)
+                .await
+                .ok()
+                .and_then(|b| serde_json::from_slice::<SignedManifest>(&b).ok())
+                .and_then(|m| m.payload_bytes().ok())
+                .and_then(|p| serde_json::from_slice::<UpdateManifest>(&p).ok());
+            match manifest {
+                Some(m) if m.os == *os && m.channel == channel => out.push(Available {
+                    os: m.os,
+                    channel,
+                    version: m.version,
+                    published_at: m.published_at,
+                    expired: m.expires_at != 0 && now >= m.expires_at,
+                    notes: m.notes,
+                }),
+                _ => tracing::warn!("업데이트 정보 {}를 읽을 수 없거나 OS·채널이 다릅니다", path.display()),
+            }
+        }
+    }
+    out.sort_by(|a, b| (&a.os, &a.channel).cmp(&(&b.os, &b.channel)));
+    out
 }
 
 #[cfg(test)]

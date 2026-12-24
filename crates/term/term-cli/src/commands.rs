@@ -298,6 +298,7 @@ pub fn sshd(env: &mut Env, args: &[String]) -> Result<()> {
         host_key_path: env.dir.join("sshd_host_key"),
         agent_pipe: None,
         programs: term_sshd::Programs::Own,
+        keys: None,
         password: if a.password_stdin {
             let mut line = String::new();
             std::io::stdin().read_line(&mut line)?;

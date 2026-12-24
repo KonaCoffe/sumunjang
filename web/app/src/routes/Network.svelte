@@ -4,7 +4,7 @@
   import { Banner, Button, CidrInput, Dialog, Select, StatusBadge, TextInput, Toggle, t, toast } from '@sumunjang/ui-shared';
   import type { BadgeKind } from '@sumunjang/ui-shared';
   import { api, errText } from '../lib/api';
-  import { app, reloadInfo } from '../lib/app.svelte';
+  import { app, signInAgain } from '../lib/app.svelte';
   import { isNeedLogin } from '../lib/logic';
   import {
     ADD_ENGINES, ENGINE_LABEL, VIA_DIRECT, actionRequest, addVpnRequest, addVpnValid, autoRequest, canAuto, canEdit, tsConnectRequest, validControlUrl, editInput, emptyAddInput, probeTarget, validHost, validHttpsUrl, validOptPort, validRouteList, engineLabel, isMissingSecret, listRequest, pendingHost, secretFields, sortItems, takesOtp, takesSecret, toItems, toRules,
@@ -58,8 +58,7 @@
   async function loginAndSync() {
     loggingIn = true;
     try {
-      await api.ssoLogin();
-      await reloadInfo();
+      await signInAgain();
       await syncNow();
     } catch (e) {
       toast(errText(e), { kind: 'danger' });

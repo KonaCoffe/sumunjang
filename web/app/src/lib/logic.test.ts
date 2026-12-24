@@ -18,6 +18,10 @@ import {
   needsRegistration,
   isNeedLogin,
   remoteHostProblems,
+  asksPcPassword,
+  needsAccount,
+  ownerMismatch,
+  splitManaged,
   remotePoint,
   stripDefaults,
   toBytes,
@@ -230,5 +234,41 @@ describe('원격 접속 설정', () => {
     expect(remoteHostProblems({ ...own, password: '12345678' }, {})).toEqual({});
     expect(remoteHostProblems(own, { owner: 'pc\\HAN', has_password: true })).toEqual({});
     expect(remoteHostProblems(own, { owner: 'PC\\kim', has_password: true }).password).toBe('ownerChanged');
+  });
+});
+
+describe('내 장비', () => {
+  const pc = (id: string, user?: string) => ({ id, name: id, kind: 'session' as const, conn: { protocol: 'sumunjang' as const, host: 'h', user } });
+  it('내 장비와 회사 제공을 나눈다', () => {
+    const root = (children: ReturnType<typeof pc>[]) => ({ id: 'r', name: '', kind: 'folder' as const, children });
+    const v = { personal: root([]), managed: root([pc('m:a'), pc('m:b'), pc('m:c')]), managed_note: null, targets: { 'm:a': { own: true, sso: true, online: true }, 'm:b': { own: false, sso: false, online: true } } };
+    const { own, company } = splitManaged(v);
+    expect(own.map((n) => n.id)).toEqual(['m:a']);
+    expect(company.map((n) => n.id)).toEqual(['m:b', 'm:c']);
+    expect(splitManaged({ ...v, managed: null }).own).toEqual([]);
+  });
+  it('비밀번호는 처음이거나 틀렸을 때만 묻는다', () => {
+    expect(asksPcPassword('이 장비에서 처음 접속합니다. 대상 PC의 비밀번호가 한 번 필요합니다')).toBe(true);
+    expect(asksPcPassword('대상 PC의 비밀번호가 맞지 않습니다')).toBe(true);
+    expect(asksPcPassword('대상 PC가 접속을 거절했습니다')).toBe(false);
+  });
+  it('계정이 없는 관리 연결만 계정을 묻는다', () => {
+    expect(needsAccount(pc('m:a'), 'sumunjang')).toBe(true);
+    expect(needsAccount(pc('m:a', 'han'), 'sumunjang')).toBe(false);
+    expect(needsAccount(pc('m:a'), 'external')).toBe(false);
+    expect(needsAccount(pc('a'), 'sumunjang')).toBe(false);
+  });
+});
+
+describe('기기를 등록한 계정', () => {
+  const ev = (owner_sub?: string | null) => ({ ok: true, data: status({ owner_sub }), error: null });
+  it('둘 다 알고 다를 때만 다르다고 한다', () => {
+    const me = { signed_in: true, user_sub: 'thhan' };
+    expect(ownerMismatch(me, ev('admin'))).toBe(true);
+    expect(ownerMismatch(me, ev('thhan'))).toBe(false);
+    expect(ownerMismatch(me, ev(null))).toBe(false);
+    expect(ownerMismatch(me, ev())).toBe(false);
+    expect(ownerMismatch({ signed_in: false, user_sub: '' }, ev('admin'))).toBe(false);
+    expect(ownerMismatch(me, null)).toBe(false);
   });
 });

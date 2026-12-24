@@ -12,7 +12,7 @@ exclude = ["crates/term"]
 # mesh-tray-agent는 Win32 앱이다. macOS/Linux에서는 --exclude mesh-tray-agent로 검사한다.
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 

@@ -16,7 +16,7 @@ export interface RouteDef {
 }
 
 export type NavId = 'dashboard' | 'users' | 'devices' | 'network' | 'audit' | 'settings' | 'download';
-export type SubId = 'groups' | 'sites' | 'egress' | 'services' | 'desk' | 'general' | 'ssoApps' | 'security' | 'ssoTools';
+export type SubId = 'deviceList' | 'updates' | 'groups' | 'sites' | 'egress' | 'services' | 'desk' | 'general' | 'ssoApps' | 'security' | 'ssoTools';
 
 export const NAV: { id: NavId; href: string; icon: IconName }[] = [
   { id: 'dashboard', href: '/', icon: 'dashboard' },
@@ -30,6 +30,10 @@ export const NAV: { id: NavId; href: string; icon: IconName }[] = [
 
 /** 묶음 메뉴의 탭(화면 위 탭 줄). 순서대로 보인다. */
 export const SUBNAV: Partial<Record<NavId, { id: SubId; href: string }[]>> = {
+  devices: [
+    { id: 'deviceList', href: '/devices' },
+    { id: 'updates', href: '/updates' },
+  ],
   network: [
     { id: 'groups', href: '/groups' },
     { id: 'sites', href: '/sites' },
@@ -49,8 +53,9 @@ export const ROUTES: RouteDef[] = [
   { path: '/', nav: 'dashboard', load: () => import('../routes/Dashboard.svelte') },
   { path: '/users', nav: 'users', load: () => import('../routes/Users.svelte') },
   { path: '/users/:id', nav: 'users', load: () => import('../routes/Users.svelte') },
-  { path: '/devices', nav: 'devices', load: () => import('../routes/Devices.svelte') },
-  { path: '/devices/:id', nav: 'devices', load: () => import('../routes/Devices.svelte') },
+  { path: '/devices', nav: 'devices', sub: 'deviceList', load: () => import('../routes/Devices.svelte') },
+  { path: '/devices/:id', nav: 'devices', sub: 'deviceList', load: () => import('../routes/Devices.svelte') },
+  { path: '/updates', nav: 'devices', sub: 'updates', load: () => import('../routes/Updates.svelte') },
   { path: '/groups', nav: 'network', sub: 'groups', load: () => import('../routes/Groups.svelte') },
   { path: '/groups/:id', nav: 'network', sub: 'groups', load: () => import('../routes/GroupEdit.svelte') },
   { path: '/sites', nav: 'network', sub: 'sites', load: () => import('../routes/Sites.svelte') },

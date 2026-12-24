@@ -253,7 +253,7 @@ Inno Setup을 Program Files 밖에 설치했으면 `$env:SUMUNJANG_ISCC`에 `ISC
 2. `verify`: 내장 릴리스 공개키 중 하나로 서명이 맞는지 → 제품·OS·채널이 기대와 같은지 → 기한 → 버전·설치 파일 항목 형식. 서명이 맞기 전에는 payload를 해석하지 않는다.
 3. `is_newer`: 실행 중인 버전보다 높을 때만 진행(되돌리기 방지).
 4. `download`: 서명된 크기를 넘으면 멈추고, 끝나면 크기·SHA-256 확인. 틀리면 파일을 지운다.
-5. 설치(남은 일, 4.4).
+5. 설치: `mesh-agent`가 중앙 배포 신호를 받았을 때만 한다(4.4).
 
 **기본 거부**: 내장 공개키가 없으면 모든 업데이트 정보를 거절한다. 저장소 기본 빌드는 키가 없다. 릴리스 빌드는 `SUMUNJANG_UPDATE_PUBKEYS=<hex>[,<hex>]` 환경 변수를 주고 빌드해 키를 넣는다(`option_env!`).
 
@@ -273,13 +273,57 @@ cargo run -p mesh-update --bin mesh-update-sign -- verify stable.json --pubkeys 
 - 기본 기한은 90일(`--expires-days`). 발행을 멈추면 기한이 지난 뒤 클라이언트는 업데이트를 확인하지 못한다는 것을 안다.
 - 빌드 스크립트(`build-pkg.sh`, `build-setup.ps1`)는 서명 키와 `SUMUNJANG_UPDATE_URL_BASE`가 있으면 `<설치 파일>.update.json`을 함께 만든다. 서버에는 `updates/<os>/<channel>.json`으로 올린다.
 
-### 4.4 남은 일
+### 4.4 중앙 배포
 
-- **설치 실행**: 확인한 설치 파일을 특권 서비스가 실행한다. macOS `installer -pkg <파일> -target /`(postinstall이 데몬을 다시 올린다), Windows `<setup>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`. 내려받은 파일은 root/SYSTEM만 쓸 수 있는 폴더에 두고 실행 직전에 다시 확인한다(확인과 실행 사이 바꿔치기 방지).
-- **Windows 사용자 영역 앱**: SYSTEM 서비스가 설치 파일을 돌리면 앱이 SYSTEM 프로필에 깔린다. 앱이 UAC로 설치 파일을 실행하거나, 서비스는 서비스만, 앱은 사용자 권한으로 따로 바꾸는 방식 중 하나를 정해야 한다.
-- **연결**: `mesh-agent`(또는 앱)가 주기적으로 확인하고, 앱 화면에 알림·"지금 업데이트"를 띄운다. 채널 설정은 `agent.json`에 둔다. 아직 연결하지 않았다.
-- **콘솔**: 채널별 현재 버전 표시, 업로드(서명된 파일만).
-- 실제 릴리스 키 발급과 보관 장소 결정.
+관리 콘솔(기기 → 업데이트 배포)에서 배포를 시작하면 그 OS·채널의 기기가 스스로 올라간다. 코드: 서버 `mesh-control/src/rollout.rs`, 클라이언트 `mesh-agent/src/updater.rs`·`user_app.rs`.
+
+**운영 순서**
+
+1. 릴리스 공개키를 넣어 빌드한 설치 파일(4.2)을 기기마다 **한 번은 직접** 설치한다. 그 전 판은 신호를 모르고, 키가 없는 판은 모든 업데이트를 거절한다. 원격 호스트가 켜진 Windows PC에는 원격으로 깔 수 있다(4.5).
+2. 새 버전을 빌드해 서명하고, 설치 파일을 `--url`에 적은 주소에, `<설치 파일>.update.json`을 서버의 `<data_dir>/updates/<os>/<channel>.json`에 둔다.
+3. 콘솔에서 업데이트, 대상(모든 기기 또는 고른 기기), 나눠서 시작(바로~하루)을 고르고 시작한다. 고른 기기 몇 대로 먼저 시험하고 전체로 넓힌다.
+
+**신호**
+
+- 배포(`UpdateOrder`: 번호, 버전, 분산 시간)는 맵(`NetMap.update`)에 실려 long-poll로 바로 간다. 메시를 끊어 둔 기기는 30분마다 하는 상태 보고(`POST /api/v1/mesh/update`)의 응답으로 받는다.
+- 한 OS·채널에서 진행 중인 배포는 하나다. 새로 시작하면 앞의 것은 끝난다. 멈추면 아직 설치를 시작하지 않은 기기는 올리지 않고, 이미 올라간 기기는 되돌리지 않는다.
+- **신호는 믿을 근거가 아니다.** 기기는 4.2의 확인을 모두 거치고, 서명된 버전이 신호의 버전과 같을 때만 설치한다. 서버가 뚫려도 릴리스 키로 서명하지 않은 것은 설치되지 않는다. 다만 이미 서명된 더 높은 버전을 올리게 하거나 업데이트를 막을 수는 있다.
+- 기기에서 `agent.json`의 `auto_update`를 `false`로 두면 설치하지 않고 콘솔에 "기기에서 꺼짐"으로 보인다.
+
+**설치 실행**
+
+- 설치 파일은 agent 실행 파일 옆 `update/`(관리자만 쓸 수 있는 설치 폴더)에 받고, 실행 직전에 배포가 아직 유효한지와 크기·SHA-256을 다시 확인한다.
+- macOS: `installer -pkg … -target /`를 한 번만 도는 launchd 작업(`com.konnacoffe.sumunjang.updater`)으로 띄운다. agent의 자식이면 pkg가 데몬을 내릴 때 함께 죽는다. 설치가 실패하면 이 작업이 예전 데몬을 다시 올린다.
+- Windows: `<setup>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SERVICEUPDATE`. SYSTEM으로 돌기 때문에 Program Files와 서비스만 바꾸고 사용자 영역·HKCU·원격 호스트의 주인은 건드리지 않는다. 설치가 실패해도 멈춘 서비스를 다시 띄운다.
+- Windows 앱: 설치 파일이 새 앱의 사본을 `Program Files\Sumunjang\app`에 둔다. 서비스가 로그인한 사용자의 토큰으로 `mesh-agent apply-user-app`을 띄워 **사용자 권한으로** `%LOCALAPPDATA%\Programs\Sumunjang`에 복사한다. 켜져 있던 앱은 그대로 두고 다음에 켤 때 새 판이 뜬다.
+- 설치하는 동안 VPN과 원격 접속이 잠깐 끊긴다.
+- 받기 실패는 다섯 번까지 다시 해 보고, 서명·버전 문제나 설치 뒤에도 버전이 그대로인 경우는 바로 실패로 끝낸다. 실패한 기기는 같은 배포를 다시 시도하지 않는다. 새 배포를 시작하면 다시 시도한다. 설치 기록은 `<state_dir>/update.log`.
+- Linux(출구 노드)는 설치 파일이 없어 지원하지 않는다. 신호를 받으면 실패로 보고한다.
+
+### 4.5 구형 Windows 기기 전환 (`term-cli push-setup`)
+
+중앙 배포를 모르는 구형 기기에 관리자 PC(macOS·Windows·Linux)에서 새 설치 파일을 올려 깐다. 대상 PC의 Sumunjang Remote 호스트에 내장 SSH·SFTP 모듈(`term-proto-ssh`, `term-proto-sftp`)로 접속하므로 어느 쪽에도 OpenSSH가 필요 없다. 코드: `crates/term/term-cli/src/push.rs`와 `push_*.ps1`.
+
+```sh
+cd crates/term && cargo build --release -p term-cli
+target/release/term-cli push-setup sumunjang-0.3.0-windows-x64-setup.exe kim@10.0.0.5   # 한 대로 먼저 시험
+target/release/term-cli push-setup --check kim@10.0.0.5                                 # 몇 분 뒤 버전 확인
+target/release/term-cli push-setup --hosts pcs.txt sumunjang-0.3.0-windows-x64-setup.exe  # 한 줄에 사용자@호스트[:포트]
+```
+
+- 조건: 원격 호스트가 켜져 있고, 그 주인 계정이 관리자이며 Windows에 로그인돼 있어야 한다(잠금은 괜찮다). 꺼진 PC, 원격 호스트가 없는 PC, macOS는 직접 설치한다.
+- 설치 파일은 0.2.0보다 높은 버전이고 **릴리스 공개키가 들어 있어야** 한다. 키가 없는 판을 깔면 그 뒤의 중앙 배포가 모두 거절되는데, 이 명령은 키가 들었는지 알지 못한다.
+- 비밀번호는 PC마다 묻고 저장하지 않는다. 틀려도 다시 시도하지 않는다(쌓이면 대상 PC가 이 주소를 막는다).
+- 처음 보는 PC의 호스트 키는 묻지 않고 `known_hosts`에 적고, 바뀐 키는 거절한다(원격접속 앱과 같은 규칙). 비밀번호를 보내므로 메시나 믿는 망에서만 쓴다.
+- 동작: 주인의 홈에 올린 뒤 관리자만 쓸 수 있는 `Program Files\Sumunjang\update`로 옮겨 SHA-256을 확인하고, SYSTEM 예약 작업 `SumunjangPushSetup`으로 `/SERVICEUPDATE` 설치를 띄운다(4.4와 같은 방식). 설치가 원격 호스트를 멈춰 SSH가 끊겨도 이어진다. 작업은 하루 뒤 스스로 지워진다.
+- "설치를 시작했습니다"는 끝났다는 뜻이 아니다. `--check`나 콘솔에서 버전을 확인한다. 설치 기록은 `%ProgramData%\Sumunjang\update.log`.
+
+### 4.6 남은 일
+
+- `push-setup`의 Windows 쪽(예약 작업 등록과 실제 설치) 확인. 접속·업로드·답 처리만 macOS의 루프백 서버와 가짜 `powershell.exe`로 시험했다.
+- 실제 기기 확인: macOS·Windows에서 설치 파일로 끝까지 올려 보기, `/SERVICEUPDATE`를 넣은 설치 스크립트의 Windows 빌드. 지금까지의 시험은 설치기만 가짜로 바꾼 것이다.
+- 실제 릴리스 키 발급과 보관 장소 결정(없으면 어떤 기기도 올라가지 않는다).
+- 콘솔에서 업데이트 정보 올리기, 앱 화면의 "업데이트됨, 다시 시작" 알림.
 
 ## 5. 인증서가 생기면 할 일 (체크리스트)
 

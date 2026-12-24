@@ -5,13 +5,19 @@
 //! 켜져 있을 때 다시 켜면 포트·계정·비밀번호를 바꾼다.
 //! 로그인하는 계정은 이 PC의 Windows 계정 하나다(셸·파일이 그 계정으로 돈다). 비밀번호는 그 계정의 Windows 비밀번호거나
 //! 원격 접속에만 쓰는 전용 비밀번호다. 전용 비밀번호는 term-cli의 표준 입력으로만 넘기고, term-cli이 해시만 저장한다.
+//! 비밀번호 없는 접속(`set_sso`·`forget`)과 term-cli 서비스가 묻는 `sso_*`의 판정은 [`super::sso`]에 있다.
 //! 끄면 서비스와 방화벽 규칙을 지운다. 자동 시작 서비스라 멈추기만 하면 재부팅 뒤 다시 살아난다.
 //! macOS용 Sumunjang Remote 호스트는 없다(설계 4.8).
 
 use super::Agent;
 use crate::fortinet::Secret;
 use crate::ipc::Role;
+use mesh_proto::remote::RemoteHostReport;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
 
 /// 포트를 정하지 않았을 때의 포트(설치 프로그램과 같다).
 pub const DEFAULT_PORT: u16 = 22;
@@ -39,6 +45,16 @@ pub enum RhOp {
         windows_password: bool,
     },
     Disable,
+    /// 같은 SSO 사용자의 장비가 비밀번호 없이 화면에 접속하는 것을 허용하거나 막는다.
+    SetSso { enabled: bool },
+    /// 비밀번호 없이 들어오던 장비를 뺀다. 다음에는 비밀번호를 다시 묻는다.
+    Forget { node_key: String },
+    /// 원격 호스트가 묻는다: 이 키로 온 연결을 받아도 되나. 서버의 허가를 써 버린다.
+    SsoCheck { public_key: String, from: IpAddr, to: IpAddr },
+    /// 원격 호스트가 비밀번호를 확인했다.
+    SsoTrust { ticket: String },
+    /// 원격 호스트가 접속 중인 세션을 계속 두어도 되는지 묻는다.
+    SsoAlive { from: IpAddr, device: String },
 }
 
 impl RhOp {
@@ -46,7 +62,9 @@ impl RhOp {
         match self {
             RhOp::Status => Role::Viewer,
             // LocalSystem 서비스를 등록하고 방화벽을 연다. 설치 프로그램처럼 관리자만.
-            RhOp::Enable { .. } | RhOp::Disable => Role::Admin,
+            RhOp::Enable { .. } | RhOp::Disable | RhOp::SetSso { .. } | RhOp::Forget { .. } => Role::Admin,
+            // term-cli 서비스(SYSTEM)가 부른다.
+            RhOp::SsoCheck { .. } | RhOp::SsoTrust { .. } | RhOp::SsoAlive { .. } => Role::Admin,
         }
     }
 
@@ -55,6 +73,11 @@ impl RhOp {
             RhOp::Status => "remote_host_status",
             RhOp::Enable { .. } => "remote_host_enable",
             RhOp::Disable => "remote_host_disable",
+            RhOp::SetSso { .. } => "remote_host_set_sso",
+            RhOp::Forget { .. } => "remote_host_forget",
+            RhOp::SsoCheck { .. } => "remote_host_sso_check",
+            RhOp::SsoTrust { .. } => "remote_host_sso_trust",
+            RhOp::SsoAlive { .. } => "remote_host_sso_alive",
         }
     }
 }
@@ -78,6 +101,8 @@ pub struct HostStatus {
     pub owner: Option<String>,
     /// 전용 비밀번호를 정해 두었다.
     pub has_password: bool,
+    /// 비밀번호 없는 접속(켜져 있을 때만).
+    pub sso: Option<super::sso::SsoStatus>,
 }
 
 /// `term-cli service config`가 주는 등록된 설정.
@@ -86,6 +111,9 @@ pub struct HostConfig {
     pub owner: String,
     pub port: u16,
     pub has_password: bool,
+    /// SSH 공개 호스트 키. 서비스가 처음 뜨기 전이거나 예전 term-cli이면 비어 있다.
+    #[serde(default)]
+    pub host_key: String,
 }
 
 /// `term-cli service status`의 종료 코드: running 0, not-installed 1, stopped 2.
@@ -165,25 +193,102 @@ impl Agent {
                 }
                 imp::run(&install_args(owner, port, password.is_some(), windows_password), password.as_deref()).await?;
                 tracing::info!(owner, port, "원격 호스트를 켰습니다");
+                self.sso.changed.notify_one();
             }
             RhOp::Disable => {
                 imp::run(&["service".into(), "uninstall".into()], None).await?;
+                self.sso.set(false)?;
                 tracing::info!("원격 호스트를 껐습니다");
             }
+            RhOp::SetSso { enabled } => {
+                if enabled {
+                    let on = matches!(imp::state().await?, HostState::Running | HostState::Stopped);
+                    anyhow::ensure!(on, "먼저 이 PC의 원격 접속을 켜세요");
+                }
+                self.sso.set(enabled)?;
+                tracing::info!(enabled, "비밀번호 없는 원격 접속 설정");
+            }
+            RhOp::Forget { node_key } => self.sso.forget(&node_key)?,
+            RhOp::SsoCheck { public_key, from, to } => {
+                let token = self.secret_string(crate::secrets::DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다"))?;
+                let r = self.sso.check(self.control.as_ref(), &token, &public_key, from, to).await;
+                match &r {
+                    Ok(v) => tracing::info!(%from, verdict = ?std::mem::discriminant(v), "원격 로그인 확인"),
+                    Err(e) => tracing::warn!(%from, error = %e, "원격 로그인을 거절했습니다"),
+                }
+                return Ok(serde_json::to_value(r?)?);
+            }
+            RhOp::SsoTrust { ticket } => {
+                self.sso.trust(&ticket)?;
+                return Ok(json!({}));
+            }
+            RhOp::SsoAlive { from, device } => return Ok(json!({ "alive": self.sso.alive(from, &device)? })),
         }
         let state = imp::state().await?;
         let st = match state {
             HostState::Running | HostState::Stopped => {
                 let c = imp::config().await?;
-                HostStatus { state, port: c.port, owner: Some(c.owner), has_password: c.has_password }
+                HostStatus { state, port: c.port, owner: Some(c.owner), has_password: c.has_password, sso: Some(self.sso.status()) }
             }
             HostState::NotInstalled => {
                 let port = CANDIDATE_PORTS.into_iter().find(|p| port_free(*p)).unwrap_or(DEFAULT_PORT);
-                HostStatus { state, port, owner: None, has_password: false }
+                HostStatus { state, port, owner: None, has_password: false, sso: None }
             }
-            HostState::Unsupported => HostStatus { state, port: DEFAULT_PORT, owner: None, has_password: false },
+            HostState::Unsupported => HostStatus { state, port: DEFAULT_PORT, owner: None, has_password: false, sso: None },
         };
         Ok(serde_json::to_value(st)?)
+    }
+}
+
+/// 원격 호스트 상태를 서버에 다시 알리는 간격.
+const REPORT_EVERY: Duration = Duration::from_secs(30 * 60);
+/// 실패했을 때, 또는 서비스가 아직 호스트 키를 만들지 않았을 때.
+const RETRY_EVERY: Duration = Duration::from_secs(30);
+
+/// 원격 호스트 상태를 서버에 보고한다: 메시에 이어졌을 때, 설정이 바뀌었을 때, 그리고 30분마다.
+pub async fn report_loop(agent: Arc<Agent>) {
+    let mut last: Option<(RemoteHostReport, tokio::time::Instant)> = None;
+    loop {
+        let wait = if agent.sso.has_map() {
+            match agent.report_remote_host(&mut last).await {
+                Ok(done) => if done { REPORT_EVERY } else { RETRY_EVERY },
+                Err(e) => {
+                    tracing::debug!(error = %e, "원격 호스트 보고 실패");
+                    RETRY_EVERY
+                }
+            }
+        } else {
+            // 맵이 오면 깨어난다. 다음 연결은 다른 등록일 수 있으니 그때 다시 보고한다.
+            last = None;
+            REPORT_EVERY
+        };
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = agent.sso.changed.notified() => {}
+        }
+    }
+}
+
+impl Agent {
+    /// 보고할 것이 더 없으면 true, 호스트 키를 기다려야 하면 false.
+    async fn report_remote_host(&self, last: &mut Option<(RemoteHostReport, tokio::time::Instant)>) -> anyhow::Result<bool> {
+        let report = match imp::state().await? {
+            HostState::Unsupported => return Ok(true),
+            HostState::NotInstalled => RemoteHostReport::default(),
+            // 부팅 중에는 서비스가 agent보다 늦게 뜬다. 등록되어 있으면 켜진 것으로 본다.
+            HostState::Running | HostState::Stopped => {
+                let c = imp::config().await?;
+                RemoteHostReport { enabled: true, port: c.port, sso: self.sso.enabled() && !c.host_key.is_empty(), host_key: c.host_key }
+            }
+        };
+        let done = !report.enabled || !report.host_key.is_empty();
+        if last.as_ref().is_some_and(|(r, at)| *r == report && at.elapsed() < REPORT_EVERY) {
+            return Ok(done);
+        }
+        let token = self.secret_string(crate::secrets::DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다"))?;
+        self.control.report_remote_host(&token, &report).await?;
+        *last = Some((report, tokio::time::Instant::now()));
+        Ok(done)
     }
 }
 

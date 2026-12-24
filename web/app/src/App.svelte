@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Banner, BrandMark, Icon, StatusBadge, Toaster, t, type IconName } from '@sumunjang/ui-shared';
-  import { app, ensureAgent, layout, saveLayout, watchStatus, type View } from './lib/app.svelte';
-  import { needsRegistration, phaseView } from './lib/logic';
+  import { Banner, BrandMark, Button, Icon, StatusBadge, Toaster, t, type IconName } from '@sumunjang/ui-shared';
+  import { app, ensureAgent, layout, registerToAccount, saveLayout, watchStatus, type View } from './lib/app.svelte';
+  import { errText } from './lib/api';
+  import { needsRegistration, ownerMismatch, phaseView } from './lib/logic';
   import Onboarding from './routes/Onboarding.svelte';
   import Home from './routes/Home.svelte';
   import Remote from './routes/Remote.svelte';
@@ -21,6 +22,22 @@
   // 첫 실행을 마쳤어도 agent가 기기 키를 잃었거나(재설치 등) 기기 인증이 거부되면 로그인 화면으로 돌아가 다시 등록한다.
   const reRegister = $derived(onboarded && needsRegistration(app.status));
   const pv = $derived(phaseView(app.status));
+  const visitors = $derived((app.status?.data?.remote_sessions ?? []).map((s) => s.name).join(', '));
+  // 앱 계정과 기기를 등록한 계정이 다르면 내 장비끼리 이어지지 않는다. 함께 쓰는 PC일 수 있어 묻고 옮긴다.
+  const mismatch = $derived(ownerMismatch(app.info, app.status));
+  let moving = $state(false);
+  let moveError = $state('');
+  async function move() {
+    moving = true;
+    moveError = '';
+    try {
+      await registerToAccount();
+    } catch (e) {
+      moveError = errText(e);
+    } finally {
+      moving = false;
+    }
+  }
   const isMac = $derived(app.info?.os === 'macos');
 
   $effect(() => {
@@ -69,6 +86,9 @@
         {/each}
       </ul>
       <div class="foot">
+        {#if visitors}
+          <span title={t('app.visitors', { names: visitors })}><StatusBadge kind="warn" subtle>{layout.navCollapsed ? '!' : t('app.visitors', { names: visitors })}</StatusBadge></span>
+        {/if}
         {#if layout.navCollapsed}
           <span class="pdot {pv.kind}" title={t(pv.label)} role="img" aria-label={t(pv.label)}></span>
         {:else}
@@ -78,6 +98,15 @@
       </div>
     </nav>
     <main class="main">
+      {#if mismatch || moving || moveError}
+        <div class="owner">
+          <Banner kind="warn">
+            {t('app.ownerMismatch', { user: app.info.user })}
+            {#if moveError}<p>{moveError}</p>{/if}
+            <p><Button size="s" loading={moving} onclick={move}>{t('app.ownerMove')}</Button></p>
+          </Banner>
+        </div>
+      {/if}
       {#if app.view === 'home'}<Home />{/if}
       {#if app.view === 'service'}<Service />{/if}
       {#if remoteMounted}<div class="keep" hidden={app.view !== 'remote'}><Remote /></div>{/if}
@@ -118,7 +147,9 @@
   .nav[aria-current='page'] { background: var(--accent-soft); font-weight: 600; }
   .nav:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2); }
-  .main { min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
+  .main { min-width: 0; min-height: 0; height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+  .main > :global(*) { min-height: 0; }
+  .owner { flex: none; padding: var(--sp-3) var(--sp-4); }
   .mac .main { padding-top: 0; }
   .keep { height: 100%; }
   .keep[hidden] { display: none; }

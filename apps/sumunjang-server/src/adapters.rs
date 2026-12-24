@@ -124,11 +124,16 @@ impl DeviceSource for ControlDevices {
 }
 
 /// 원격 데스크톱 카탈로그(`mesh-desk`)의 기기 인증·기기 목록 = `mesh-control`.
-pub struct ControlDesk(pub Arc<Control>);
+/// 사용자 인증은 `mesh-identity`이고, 원격 로그인에는 설정한 앱(`client_ids`)의 토큰만 받는다.
+pub struct ControlDesk {
+    pub control: Arc<Control>,
+    pub identity: Arc<Identity>,
+    pub client_ids: Vec<String>,
+}
 
 impl mesh_desk::DeskBackend for ControlDesk {
     fn authenticate(&self, device_token: &str) -> Result<String, mesh_desk::DeskAuthError> {
-        self.0.authenticate_device(device_token).map_err(|e| mesh_desk::DeskAuthError {
+        self.control.authenticate_device(device_token).map_err(|e| mesh_desk::DeskAuthError {
             status: e.status,
             code: e.code.to_string(),
             message: e.message,
@@ -136,6 +141,28 @@ impl mesh_desk::DeskBackend for ControlDesk {
     }
 
     fn devices(&self) -> Vec<DeviceInfo> {
-        self.0.devices()
+        self.control.devices()
+    }
+
+    fn authenticate_user(&self, access_token: &str) -> Result<String, mesh_desk::DeskAuthError> {
+        use mesh_proto::control::error_codes::{FORBIDDEN, UNAUTHORIZED};
+        let deny = |status, code: &str, message: String| mesh_desk::DeskAuthError { status, code: code.into(), message };
+        let u = self.identity.verify_access_token(access_token).map_err(|e| deny(401, UNAUTHORIZED, e))?;
+        // 토큰 검증은 어느 앱에 발급했는지 보지 않는다. 같은 SSO를 쓰는 다른 앱의 토큰으로 PC를 열지 못하게 여기서 막는다.
+        if !self.client_ids.contains(&u.client_id) {
+            return Err(deny(403, FORBIDDEN, "이 앱의 로그인으로는 원격 접속을 허가할 수 없습니다".into()));
+        }
+        Ok(u.sub)
+    }
+
+    fn remote_host(&self, device_id: &str) -> Option<mesh_proto::remote::RemoteHostReport> {
+        self.control.remote_host(device_id)
+    }
+
+    fn audit(&self, event: &str, reason: &str, user_sub: &str, from_device: &str, to_device: &str) {
+        tracing::info!(event, reason, user = user_sub, from = from_device, to = to_device, "원격 로그인");
+        if let Err(e) = self.control.audit_remote(event, reason, user_sub, from_device, to_device) {
+            warn!("원격 로그인 감사 기록 실패: {e}");
+        }
     }
 }

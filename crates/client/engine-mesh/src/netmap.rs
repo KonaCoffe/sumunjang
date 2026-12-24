@@ -259,6 +259,7 @@ pub(crate) mod tests {
             dns: DnsConfig::default(),
             relays: vec![],
             keepalive_secs: 25,
+            update: None,
         }
     }
 

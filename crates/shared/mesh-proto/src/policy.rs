@@ -115,6 +115,12 @@ pub struct DeviceInfo {
     #[serde(default)]
     pub tags: Vec<String>,
     pub online: bool,
+    /// 같은 사용자의 다른 기기에 자동으로 열 원격 접속 포트(TCP). 원격 호스트가 꺼져 있거나 서버가 자동 허용을 껐으면 없음.
+    #[serde(default)]
+    pub remote_port: Option<u16>,
+    /// 소유자가 지금 최고 관리자다. 규칙 없이 모든 기기의 원격 접속 포트에 닿는다.
+    #[serde(default)]
+    pub super_admin: bool,
 }
 
 /// 기기 하나에 대한 계산 결과.
@@ -181,6 +187,8 @@ mod tests {
             user_groups: vec![],
             tags: vec![],
             online: true,
+            remote_port: None,
+            super_admin: false,
         }
     }
 

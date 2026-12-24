@@ -304,6 +304,7 @@ mod tests {
             dns: DnsConfig { suffix: "mesh.example".into(), nameservers: vec![], routes: vec![DnsRoute { domain: "corp.".into(), nameservers: vec!["10.0.0.53".parse().unwrap()] }] },
             relays: vec![],
             keepalive_secs: 25,
+            update: None,
         };
         let ts = HashMap::new();
         let ctx = Ctx { domain: domain_of(&nm.dns, "x"), ts_nodes: &ts, now: 1 };
@@ -349,6 +350,7 @@ mod tests {
             dns: DnsConfig::default(),
             relays: vec![],
             keepalive_secs: 25,
+            update: None,
         };
         let mut ts = HashMap::new();
         ts.insert(

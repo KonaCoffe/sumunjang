@@ -45,6 +45,7 @@ fn netmap(me: (&str, NodeKey, &str), other: (&str, NodeKey, &str), endpoint: Opt
         dns: DnsConfig::default(),
         relays: relay.map(|url| RelayNode { id: 1, name: "test".into(), url, stun: None }).into_iter().collect(),
         keepalive_secs: 0,
+        update: None,
     }
 }
 

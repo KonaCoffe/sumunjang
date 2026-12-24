@@ -43,6 +43,8 @@ fn world() -> (DirectorySnapshot, Vec<DeviceInfo>) {
             user_groups: vec![],
             tags: if exit { vec!["tag:exit".into()] } else if i % 10 == 0 { vec!["tag:server".into()] } else { vec![] },
             online: true,
+            remote_port: None,
+            super_admin: false,
         });
     }
     for n in 0..EXITS {
