@@ -402,3 +402,97 @@ async fn online_goes_false_after_grace() {
     assert!(!p.online);
     assert!(p.last_seen.is_some());
 }
+
+// ---- 중앙 배포 ----
+
+async fn reg(app: &Router, token: &str, k: u8, os: &str) -> RegisterResponse {
+    let body = json!({"protocol_version": mesh_proto::PROTOCOL_VERSION, "node_key": key(k).to_base64(), "hostname": format!("h{k}"), "os": os, "agent_version": "0.1.0"});
+    let (s, v) = call(app, "POST", mesh_proto::paths::REGISTER, token, Some(body)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    serde_json::from_value(v).unwrap()
+}
+
+async fn report(app: &Router, token: &str, version: &str, state: &str, rollout: Option<u64>) -> Value {
+    let body = json!({"agent_version": version, "channel": "stable", "state": state, "rollout_id": rollout});
+    let (s, v) = call(app, "POST", mesh_proto::paths::UPDATE, token, Some(body)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    v["order"].clone()
+}
+
+fn rollout(version: &str, device_ids: Vec<String>) -> mesh_control::rollout::NewRollout {
+    mesh_control::rollout::NewRollout { os: "macos".into(), channel: "stable".into(), version: version.into(), device_ids, spread_secs: 0 }
+}
+
+#[tokio::test]
+async fn a_rollout_wakes_only_matching_devices_until_they_finish_or_give_up() {
+    let (c, app) = setup();
+    let mac = reg(&app, "sso-u1", 1, "macos").await;
+    let win = reg(&app, "sso-u1", 2, "windows").await;
+    let old = reg(&app, "sso-u2", 3, "macos").await; // 보고하지 않는 옛 agent
+    assert!(report(&app, &mac.device_token, "0.1.0", "idle", None).await.is_null());
+    assert!(report(&app, &win.device_token, "0.1.0", "idle", None).await.is_null());
+
+    // 기다리던 long-poll이 신호로 깨어난다.
+    let (_, m) = call(&app, "GET", "/api/v1/mesh/map?since=0", &mac.device_token, None).await;
+    let since = m["version"].as_u64().unwrap();
+    assert!(m.get("update").is_none());
+    let (app2, tok) = (app.clone(), mac.device_token.clone());
+    let wait = tokio::spawn(async move { call(&app2, "GET", &format!("/api/v1/mesh/map?since={since}&timeout_secs=10"), &tok, None).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let r = c.start_rollout(rollout("0.2.0", vec![]), "admin").unwrap();
+    let (s, m) = tokio::time::timeout(Duration::from_secs(3), wait).await.expect("신호로 깨어남").unwrap();
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(m["update"], json!({"rollout_id": r.id, "version": "0.2.0", "spread_secs": 0}));
+
+    for other in [&win, &old] {
+        let (_, m) = call(&app, "GET", "/api/v1/mesh/map?since=0", &other.device_token, None).await;
+        assert!(m.get("update").is_none(), "다른 OS와 옛 agent에는 보내지 않는다");
+    }
+
+    // 진행 → 새 버전으로 보고하면 끝.
+    assert!(!report(&app, &mac.device_token, "0.1.0", "installing", Some(r.id)).await.is_null());
+    assert_eq!(c.update_overview().unwrap().0[0].counts.as_ref().unwrap().in_progress, 1);
+    assert!(report(&app, &mac.device_token, "0.2.0", "installed", Some(r.id)).await.is_null());
+    let (list, devs) = c.update_overview().unwrap();
+    let n = list[0].counts.clone().unwrap();
+    assert_eq!((n.total, n.done), (1, 1));
+    assert_eq!(devs.iter().find(|d| d.device_id == mac.device_id).unwrap().version, "0.2.0");
+
+    // 새 배포가 앞의 것을 대신하고, 실패한 기기에는 같은 배포를 다시 보내지 않는다.
+    let r2 = c.start_rollout(rollout("0.3.0", vec![]), "admin").unwrap();
+    assert!(report(&app, &mac.device_token, "0.2.0", "failed", Some(r2.id)).await.is_null());
+    let r3 = c.start_rollout(rollout("0.3.0", vec![]), "admin").unwrap();
+    assert_eq!(report(&app, &mac.device_token, "0.2.0", "failed", Some(r2.id)).await["rollout_id"], r3.id, "새 배포는 다시 시도");
+    assert!(c.stop_rollout(r3.id, "admin").unwrap());
+    assert!(!c.stop_rollout(r3.id, "admin").unwrap());
+    assert!(report(&app, &mac.device_token, "0.2.0", "idle", None).await.is_null(), "멈춘 배포");
+}
+
+#[tokio::test]
+async fn a_rollout_can_name_devices_and_rejects_bad_input_and_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mesh.db");
+    let (a, b, id);
+    {
+        let c = Control::new(mesh_store::Store::open(&path).unwrap(), cfg(), verifier(), Arc::new(SameUserOnly)).unwrap();
+        let app = router(c.clone());
+        a = reg(&app, "sso-u1", 1, "macos").await;
+        b = reg(&app, "sso-u1", 2, "macos").await;
+        for bad in [rollout("0.2.x", vec![]), rollout("0.2.0", vec!["none".into()])] {
+            assert_eq!(c.start_rollout(bad, "admin").unwrap_err().status, 400);
+        }
+        let mut wrong_os = rollout("0.2.0", vec![a.device_id.clone()]);
+        wrong_os.os = "windows".into();
+        assert_eq!(c.start_rollout(wrong_os, "admin").unwrap_err().status, 400);
+        id = c.start_rollout(rollout("0.2.0", vec![a.device_id.clone()]), "admin").unwrap().id;
+        assert_eq!(report(&app, &a.device_token, "0.1.0", "idle", None).await["rollout_id"], id);
+        assert!(report(&app, &b.device_token, "0.1.0", "idle", None).await.is_null(), "고르지 않은 기기");
+    }
+    let c = Control::new(mesh_store::Store::open(&path).unwrap(), cfg(), verifier(), Arc::new(SameUserOnly)).unwrap();
+    let app = router(c.clone());
+    let (_, m) = call(&app, "GET", "/api/v1/mesh/map?since=0", &a.device_token, None).await;
+    assert_eq!(m["update"]["rollout_id"], id, "재시작 뒤에도 이어진다");
+    let bad = json!({"agent_version": "x", "channel": "../stable"});
+    assert_eq!(call(&app, "POST", mesh_proto::paths::UPDATE, &a.device_token, Some(bad)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(call(&app, "POST", mesh_proto::paths::UPDATE, "nope", Some(json!({"agent_version": "1", "channel": "stable"}))).await.0, StatusCode::UNAUTHORIZED);
+}
