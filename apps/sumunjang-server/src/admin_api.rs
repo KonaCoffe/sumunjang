@@ -10,6 +10,7 @@
 //! | GET | `/api/v1/console/updates` | 올려 둔 업데이트, 배포 목록, 기기별 상태 |
 //! | POST | `/api/v1/console/updates/rollouts` | 배포 시작 `{os, channel, version, device_ids?, spread_secs?}` → 201 |
 //! | DELETE | `/api/v1/console/updates/rollouts/{id}` | 배포 중지. 204, 진행 중이 아니면 404 |
+//! | GET | `/api/v1/console/remote-audit?offset&limit` | 비밀번호 없는 원격 로그인의 발급·사용·거절 기록(새것 먼저) |
 //! | GET | `/api/v1/console/events` | SSE: `ready`, `devices`(온라인 변화), `generation`(기준정보 변경), `unauthorized` |
 //!
 //! 인증은 기준정보 API와 같은 [`AdminAuth`](관리자 콘솔 토큰, `Authorization: Bearer`). 읽기 전용 관리자는 GET만 쓴다.
@@ -65,6 +66,7 @@ pub fn router(state: ConsoleState) -> Router {
         .route("/api/v1/console/updates", get(updates))
         .route("/api/v1/console/updates/rollouts", post(start_rollout))
         .route("/api/v1/console/updates/rollouts/:id", axum::routing::delete(stop_rollout))
+        .route("/api/v1/console/remote-audit", get(remote_audit))
         .route("/api/v1/console/events", get(events))
         .with_state(state)
 }
@@ -207,6 +209,31 @@ async fn expire_user(State(s): State<ConsoleState>, headers: HeaderMap, Path(sub
             Json(json!({ "expired": n })).into_response()
         }
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &e.to_string()),
+    }
+}
+
+// ---- 원격 로그인 감사 ----
+
+async fn remote_audit(State(s): State<ConsoleState>, headers: HeaderMap, Query(q): Query<PageQuery>) -> Response {
+    if let Err(r) = admin(&s, &headers, false).await {
+        return r;
+    }
+    let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    match s.control.remote_audit(q.offset, limit) {
+        Ok((items, total)) => {
+            let model = s.directory.model();
+            let items: Vec<_> = items
+                .into_iter()
+                .map(|a| {
+                    let name = model.users.get(&a.user_sub).map(|u| u.display_name.clone()).filter(|n| !n.is_empty());
+                    let mut v = json!(a);
+                    v["user_name"] = json!(name);
+                    v
+                })
+                .collect();
+            Json(json!({ "items": items, "total": total, "offset": q.offset, "limit": limit })).into_response()
+        }
+        Err(e) => e.into_response(),
     }
 }
 

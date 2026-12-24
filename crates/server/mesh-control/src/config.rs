@@ -35,6 +35,8 @@ pub struct ControlConfig {
     pub relays: Vec<RelayNode>,
     /// 태그 → 그 태그를 요청할 수 있는 SSO 그룹. 여기에 없는 태그는 붙지 않는다. 기본 비어 있음.
     pub tag_owners: HashMap<String, Vec<String>>,
+    /// 같은 사용자의 기기끼리 원격 접속 포트를 규칙 없이 연다(로그인은 따로 확인한다). 기본 켜짐.
+    pub auto_remote: bool,
 }
 
 impl Default for ControlConfig {
@@ -54,6 +56,7 @@ impl Default for ControlConfig {
             dns: DnsConfig::default(),
             relays: vec![],
             tag_owners: HashMap::new(),
+            auto_remote: true,
         }
     }
 }

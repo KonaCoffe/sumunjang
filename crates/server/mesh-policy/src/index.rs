@@ -239,6 +239,41 @@ impl Index {
             }
             self.access.push(AccessIx { id: rule.id.clone(), sources: sources.into_iter().collect(), targets });
         }
+        self.build_auto_remote();
+    }
+
+    /// 같은 사용자의 활성 기기끼리 원격 접속 포트만 연다. 사용자마다 규칙 하나다.
+    fn build_auto_remote(&mut self) {
+        let mut owned: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (i, d) in self.devices.iter().enumerate().filter(|(i, _)| self.active[*i]) {
+            if let Some(sub) = d.user_sub.as_deref() {
+                owned.entry(sub).or_default().push(i);
+            }
+        }
+        let mut rules = Vec::new();
+        for sources in owned.into_values().filter(|v| v.len() > 1) {
+            let targets: Vec<TargetIx> = sources
+                .iter()
+                .filter_map(|&host| {
+                    let port = self.devices[host].remote_port.filter(|p| *p != 0)?;
+                    let dst = self.devices[host].addresses.clone();
+                    Some(TargetIx { host, dst, proto: Proto::Tcp, ports: vec![PortRange::single(port)], via_router: false })
+                })
+                .collect();
+            if !targets.is_empty() {
+                rules.push(AccessIx { id: mesh_proto::remote::AUTO_RULE.into(), sources, targets });
+            }
+        }
+        for rule in rules {
+            let ai = self.access.len();
+            for &s in &rule.sources {
+                self.src_rules[s].push(ai);
+            }
+            for (ti, t) in rule.targets.iter().enumerate() {
+                self.dst_entries[t.host].push((ai, ti));
+            }
+            self.access.push(rule);
+        }
     }
 
     fn push_subnet(&self, out: &mut Vec<TargetIx>, cidr: IpNet, router: Option<&str>, proto: Proto, ports: &[PortRange]) {

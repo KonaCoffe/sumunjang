@@ -28,6 +28,7 @@ fn dev(id: &str, user: Option<&str>, addr: &str, tags: &[&str]) -> DeviceInfo {
         user_groups: vec![],
         tags: tags.iter().map(|t| t.to_string()).collect(),
         online: true,
+        remote_port: None,
     }
 }
 

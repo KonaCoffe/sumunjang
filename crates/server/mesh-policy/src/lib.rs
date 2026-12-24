@@ -7,6 +7,8 @@
 //! 계산 규칙
 //! - 기본 거부: 접근 규칙(`Access`)에 맞는 흐름만 패킷 필터와 피어 목록에 들어간다.
 //!   비활성 사용자와 기준정보에 없는 사용자의 기기는 아무것도 받지 못하고 남의 규칙에도 나오지 않는다.
+//! - 같은 사용자의 활성 기기끼리는 규칙이 없어도 보고된 원격 접속 포트(`DeviceInfo::remote_port`, TCP) 하나만 연다.
+//!   포트를 여는 것뿐이고 로그인은 대상 PC가 따로 확인한다. 태그 기기는 사용자가 없어 해당하지 않는다.
 //! - 출구 경로: 기기에 적용되는(`apply_to`) 규칙만 내려보낸다. `priority`가 먼저, 같으면 긴 접두사.
 //!   우선순위가 더 높은 규칙의 접두사에 완전히 덮이는 접두사는 내려보내지 않는다
 //!   (WireGuard AllowedIPs는 긴 접두사를 먼저 고르기 때문).
@@ -114,6 +116,7 @@ fn fingerprint(snap: &DirectorySnapshot, devices: &[DeviceInfo]) -> u64 {
         d.addresses.hash(&mut h);
         d.user_sub.hash(&mut h);
         d.tags.hash(&mut h);
+        d.remote_port.hash(&mut h);
         if snap.egress_nodes.iter().any(|n| n.device == d.device_id) {
             d.online.hash(&mut h);
         }
