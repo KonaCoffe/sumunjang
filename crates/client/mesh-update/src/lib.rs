@@ -11,13 +11,15 @@
 //! 릴리스 빌드는 `SUMUNJANG_UPDATE_PUBKEYS`(공개키 hex, 쉼표로 여럿) 환경 변수를 주고 빌드해 키를 넣는다.
 
 use base64::Engine as _;
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey};
+pub use ed25519_dalek::VerifyingKey;
 use mesh_proto::update::{signed_bytes, Artifact, ManifestSignature, SignedManifest, UpdateManifest, FORMAT};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::Path;
 
 pub use mesh_proto::update;
+pub use mesh_proto::update::{is_newer, parse_version};
 
 /// 업데이트 정보의 제품 이름.
 pub const PRODUCT: &str = "sumunjang";
@@ -142,29 +144,11 @@ pub fn verify(signed: &SignedManifest, keys: &[VerifyingKey], expect: &Expect, n
     Ok(m)
 }
 
-fn parse_version(v: &str) -> Option<Vec<u32>> {
-    v.split('.').map(|p| p.parse::<u32>().ok()).collect()
-}
-
 fn parse_sha(s: &str) -> Option<[u8; 32]> {
     if s.len() != 64 || s.bytes().any(|b| b.is_ascii_uppercase()) {
         return None;
     }
     hex::decode(s).ok()?.try_into().ok()
-}
-
-/// `offered`가 `current`보다 높은가. 점으로 나눈 숫자로 비교한다(term-cli `update.rs`와 같은 규칙).
-/// 숫자가 아니면 높지 않다고 본다(추측하지 않고 거절).
-pub fn is_newer(offered: &str, current: &str) -> bool {
-    match (parse_version(offered), parse_version(current)) {
-        (Some(mut a), Some(mut b)) => {
-            let n = a.len().max(b.len());
-            a.resize(n, 0);
-            b.resize(n, 0);
-            a > b
-        }
-        _ => false,
-    }
 }
 
 /// 받은 파일이 서명된 크기·해시와 같은지.

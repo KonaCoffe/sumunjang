@@ -3,7 +3,7 @@
   import { Banner, Button, Dialog, EmptyState, Icon, Tree, t, toast, type TreeNode } from '@sumunjang/ui-shared';
   import { api, errText } from '../lib/api';
   import { app, layout, saveLayout } from '../lib/app.svelte';
-  import { findNode, isManaged, openMode, toTreeNodes } from '../lib/logic';
+  import { asksPcPassword, findNode, isManaged, needsAccount, openMode, splitManaged, toTreeNodes } from '../lib/logic';
   import type { ConnCreds, Node, ProtocolInfo, TreeView } from '../lib/types';
   import ConnDialog from '../components/ConnDialog.svelte';
   import CredDialog from '../components/CredDialog.svelte';
@@ -23,6 +23,7 @@
   let schema = $state<ProtocolInfo[]>([]);
   let loadError = $state('');
   let personalNodes = $state<TreeNode[]>([]);
+  let ownNodes = $state<TreeNode[]>([]);
   let managedNodes = $state<TreeNode[]>([]);
   let selected = $state<string | null>(null);
   let tabs = $state<Tab[]>([]);
@@ -36,17 +37,22 @@
   let credNode = $state<Node | null>(null);
   let confirmDelete = $state(false);
   let credNotice = $state<string | null>(null);
+  /** 비밀번호 창이 내 PC에 처음 접속하는 것인가. */
+  let credOwn = $state(false);
   /** 비밀번호가 저장된 연결 id(지금 계정). */
   let saved = $state<Set<string>>(new Set());
 
   const selNode = $derived(selected ? (findNode(tree?.personal, selected) ?? findNode(tree?.managed, selected)) : null);
+  const selTarget = $derived(selected ? tree?.targets?.[selected] : undefined);
   const selManaged = $derived(!!selected && isManaged(selected));
   const fontSize = $derived(app.info?.settings.terminal_font_size ?? 13);
 
   function setTree(v: TreeView) {
     tree = v;
     personalNodes = toTreeNodes(v.personal.children);
-    managedNodes = v.managed ? toTreeNodes(v.managed.children) : [];
+    const { own, company } = splitManaged(v);
+    ownNodes = toTreeNodes(own).map((n) => ({ ...n, meta: v.targets?.[n.id]?.online ? n.meta : t('remote.offline') }));
+    managedNodes = toTreeNodes(company);
   }
 
   async function load() {
@@ -74,6 +80,13 @@
       void load();
     }
     seenAccount = now;
+  });
+
+  // 접속할 수 있는 대상은 서버가 정한다. 이 기기가 연결될 때와 이 화면으로 돌아올 때 다시 받는다.
+  const online = $derived(app.status?.data?.phase === 'connected');
+  $effect(() => {
+    if (!online || app.view !== 'remote') return;
+    void api.refreshCatalog().then(setTree).catch(() => undefined);
   });
 
   // 개인 연결을 서버와 맞춘다(같은 계정의 다른 기기). 이 기기가 바뀌면 목록을 다시 읽는다.
@@ -170,6 +183,12 @@
     }
   }
 
+  /** 접속할 계정이 없는 관리 연결: 내 연결로 복사하고 계정을 넣는 창을 연다. */
+  async function copyForAccount() {
+    await copyManaged();
+    if (selNode && !selManaged) edit();
+  }
+
   function connect(n: Node | null = selNode) {
     if (!n || n.kind !== 'session') return;
     const mode = openMode(n, !!app.info?.rdp_builtin);
@@ -181,7 +200,16 @@
       openExternal(n);
       return;
     }
+    if (tree?.targets?.[n.id]?.sso) {
+      openTab(n, { own: true });
+      return;
+    }
+    if (needsAccount(n, mode)) {
+      void copyForAccount();
+      return;
+    }
     credNode = n;
+    credOwn = false;
     if (saved.has(n.id)) {
       openTab(n, { useSaved: true });
       return;
@@ -201,7 +229,7 @@
   }
 
   function startSession(c: { password: string; passphrase: string; save: boolean }) {
-    if (credNode) openTab(credNode, c);
+    if (credNode) openTab(credNode, credOwn ? { own: true, password: c.password } : c);
   }
 
   function openTab(n: Node, creds: ConnCreds) {
@@ -213,17 +241,19 @@
 
   /** 접속에 성공했다. 저장 여부가 바뀌었을 수 있으니 목록을 다시 받는다. */
   function onOpened(tab: Tab) {
-    if (!tab.creds.useSaved) void loadSaved();
+    if (!tab.creds.useSaved && !tab.creds.own) void loadSaved();
   }
 
-  /** 저장된 비밀번호로 열지 못했으면 탭을 닫고 비밀번호를 다시 묻는다. */
+  /** 저장된 비밀번호로 열지 못했거나 내 PC에 처음 접속하면 탭을 닫고 비밀번호를 묻는다. */
   function onFailed(tab: Tab, message: string) {
-    if (!tab.creds.useSaved) return;
+    const own = !!tab.creds.own;
+    if (own ? !asksPcPassword(message) : !tab.creds.useSaved) return;
     closeTab(tab.key);
     const n = findNode(tree?.personal, tab.nodeId) ?? findNode(tree?.managed, tab.nodeId);
     if (!n) return;
     credNode = n;
-    credNotice = t('cred.savedFailed', { error: message });
+    credOwn = own;
+    credNotice = own ? message : t('cred.savedFailed', { error: message });
     credOpen = true;
   }
 
@@ -291,6 +321,10 @@
         {:else}
           <p class="small muted pad">{t('remote.personalEmpty')}</p>
         {/if}
+        {#if ownNodes.length}
+          <h2 class="sec">{t('remote.own')}</h2>
+          <Tree label={t('remote.own')} bind:nodes={ownNodes} bind:selected onselect={onSelect} />
+        {/if}
         <h2 class="sec">{t('remote.managed')}</h2>
         {#if managedNodes.length}
           <Tree label={t('remote.managed')} bind:nodes={managedNodes} bind:selected onselect={onSelect} />
@@ -303,6 +337,9 @@
       <div class="sel">
         <div class="small"><strong>{selNode.name}</strong></div>
         {#if selNode.conn}<div class="small muted mono">{selNode.conn.protocol} · {selNode.conn.user ? selNode.conn.user + '@' : ''}{selNode.conn.host}</div>{/if}
+        {#if selTarget?.own}
+          <div class="row small"><Icon name="key" size={12} /> <span class="muted grow">{t(selTarget.sso ? 'remote.ownSso' : 'remote.ownPw')}</span></div>
+        {/if}
         {#if saved.has(selNode.id)}
           <div class="row small"><Icon name="key" size={12} /> <span class="muted grow">{t('remote.savedPw')}</span><Button size="s" variant="ghost" onclick={forgetSaved}>{t('remote.forget')}</Button></div>
         {/if}
@@ -357,7 +394,7 @@
 </div>
 
 <ConnDialog bind:open={editOpen} {schema} node={editNode} folder={editFolder} onsave={save} />
-<CredDialog bind:open={credOpen} node={credNode} notice={credNotice} onsubmit={startSession} />
+<CredDialog bind:open={credOpen} node={credNode} notice={credNotice} once={credOwn} onsubmit={startSession} />
 <Dialog bind:open={confirmDelete} title={t('remote.delete')} description={t('remote.deleteBody', { name: selNode?.name ?? '' })} size="s">
   <p class="small muted">{t('remote.deleteHint')}</p>
   {#snippet footer()}

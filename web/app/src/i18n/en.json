@@ -403,5 +403,20 @@
   "set.remotePw.keep": "Leave empty to keep the current password",
   "set.remotePw.ownerChanged": "Set a new separate password when you change the account",
   "set.remoteApply": "Apply",
-  "set.remoteApplied": "Remote access settings changed"
+  "set.remoteApplied": "Remote access settings changed",
+  "remote.own": "My devices",
+  "remote.offline": "Offline",
+  "remote.ownSso": "Opens without a password. The first time from this device, that PC's password is asked once.",
+  "remote.ownPw": "Turn on access without a password in that PC's settings to open it directly. For now, copy it to your connections and add the Windows account.",
+  "cred.onceHint": "Asked once for this device. The password is not saved.",
+  "set.remoteSso": "Let my other devices connect without a password",
+  "set.remoteSsoHint": "Devices signed in with the same account can open this PC's screen without a password. Each device has to give this PC's password once. They can control the screen, so lock this PC when you leave it. Turning this off also clears the list of confirmed devices.",
+  "set.remoteTrusted": "Confirmed devices",
+  "set.remoteTrustedAt": "confirmed {date}",
+  "set.remoteTrustedEmpty": "No confirmed devices yet. A device appears here after its first connection.",
+  "set.remoteForget": "Remove {name}",
+  "set.remoteForgetShort": "Remove",
+  "app.visitors": "Remote access in use: {names}",
+  "app.ownerMismatch": "The app is signed in as {user}, but this device is registered to another account, so your devices are not listed. Moving it may change its mesh address.",
+  "app.ownerMove": "Move this device to this account"
 }

@@ -25,6 +25,13 @@ pub fn import(from: &Path, to: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
+/// The public half of the key in `path` as `ssh-ed25519 <base64>`; None when there is no key yet.
+pub fn public(path: &Path) -> io::Result<Option<String>> {
+    let Some(key) = load_or_create_existing(path)? else { return Ok(None) };
+    let bare = russh::keys::PublicKey::new(key.public_key().key_data().clone(), "");
+    bare.to_openssh().map(|k| Some(k.trim().to_owned())).map_err(io::Error::other)
+}
+
 fn load_or_create_existing(path: &Path) -> io::Result<Option<PrivateKey>> {
     match std::fs::read_to_string(path) {
         Ok(text) => PrivateKey::from_openssh(text).map(Some).map_err(io::Error::other),

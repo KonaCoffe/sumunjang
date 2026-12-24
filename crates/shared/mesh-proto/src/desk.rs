@@ -53,7 +53,7 @@ pub struct DeskCatalog {
 /// 접속할 수 있는 대상 하나(수단 하나).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeskTarget {
-    /// 근거가 된 기준정보 Service ID.
+    /// 근거가 된 기준정보 Service ID. 서비스 없이 자동으로 나온 내 장비면 빈 값.
     pub service_id: String,
     /// 보여 줄 이름: Service 이름, 없으면 기기 이름.
     pub name: String,
@@ -75,6 +75,12 @@ pub struct DeskTarget {
     pub online: bool,
     #[serde(default)]
     pub description: String,
+    /// 호출 기기와 같은 사용자의 장비다.
+    #[serde(default)]
+    pub own: bool,
+    /// 비밀번호 없는 로그인을 시도할 수 있다(내 장비이고 대상 PC가 허용함). `method`가 `sumunjang-remote`일 때만 참이다.
+    #[serde(default)]
+    pub sso: bool,
 }
 
 #[cfg(test)]

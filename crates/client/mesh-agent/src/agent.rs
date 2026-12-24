@@ -20,7 +20,8 @@ use engine_mesh::netmap::diff_routes;
 use engine_mesh::{DesiredOs, Engine, EngineConfig, EngineStatus};
 use ipnet::IpNet;
 use mesh_gateway::{ExitNodeRole, GatewayBackend, GatewayConfig, GatewayPlan};
-use mesh_proto::control::{Os, RegisterRequest};
+use mesh_proto::update::{UpdateOrder, UpdateReport};
+use mesh_proto::control::{error_codes, Os, RegisterRequest, RegisterResponse};
 use platform::{FirewallRules, Platform, PlatformError, Route, RouteKind, SplitDns, TunRequest};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -35,6 +36,7 @@ pub mod anyconnect;
 pub mod axgate;
 pub mod tailscale;
 pub mod remote_host;
+pub mod sso;
 pub mod user_routes;
 pub mod vpn_auto;
 
@@ -65,6 +67,10 @@ pub struct AgentStatus {
     pub last_error: Option<String>,
     /// `last_error`가 생긴 때(Unix 초). 같은 오류가 이어지면 처음 난 때를 그대로 둔다.
     pub last_error_at: Option<i64>,
+    /// 이 기기를 등록한 사용자의 SSO `sub`. 맵을 받기 전이거나 태그 기기면 없다.
+    pub owner_sub: Option<String>,
+    /// 지금 비밀번호 없이 이 PC 화면에 접속 중인 내 장비.
+    pub remote_sessions: Vec<sso::Active>,
     pub engine: Option<EngineStatus>,
 }
 
@@ -299,6 +305,9 @@ pub struct Agent {
     shared: Arc<Mutex<Shared>>,
     /// 시험이 넣는 가짜 Tailscale 보조 프로그램. 없으면 실행 파일을 띄운다.
     ts_spawner: Mutex<Option<Arc<dyn engine_tailscale::Spawner>>>,
+    update_signal: tokio::sync::watch::Sender<Option<UpdateOrder>>,
+    /// 비밀번호 없는 원격 로그인의 판정.
+    sso: sso::Gate,
     /// 아직 붙지 않은 SSL VPN 자동 연결(엔진 ID별).
     vpn_auto: Mutex<HashMap<String, vpn_auto::Pending>>,
     /// 사용자 라우팅 규칙과 그 파일.
@@ -364,14 +373,36 @@ impl Agent {
             cfg,
             platform,
             control,
+            sso: sso::Gate::new(secrets.clone()),
             secrets,
             wg_store,
             gateway: Mutex::new(None),
             rt: tokio::sync::Mutex::new(Runtime::default()),
             shared: Arc::new(Mutex::new(Shared::new(phase, last_error))),
             ts_spawner: Mutex::new(None),
+            update_signal: tokio::sync::watch::channel(None).0,
             vpn_auto: Mutex::new(HashMap::new()),
         })
+    }
+
+    pub fn config(&self) -> &AgentConfig {
+        &self.cfg
+    }
+
+    /// 맵으로 온 중앙 배포 신호. 바뀔 때마다 깨어난다.
+    pub fn update_signal(&self) -> tokio::sync::watch::Receiver<Option<UpdateOrder>> {
+        self.update_signal.subscribe()
+    }
+
+    pub(crate) async fn report_update(&self, r: &UpdateReport) -> anyhow::Result<Option<UpdateOrder>> {
+        let token = self.secret_string(DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다"))?;
+        Ok(self.control.report_update(&token, r).await?.order)
+    }
+
+    /// 이 기기에서 접속할 수 있는 원격 대상(서버의 `/api/v1/me/desk`). 기기 토큰은 앱에 주지 않는다.
+    async fn desk(&self) -> anyhow::Result<serde_json::Value> {
+        let token = self.secret_string(DEVICE_TOKEN)?.ok_or_else(|| anyhow::anyhow!("등록되지 않았습니다"))?;
+        Ok(serde_json::to_value(self.control.desk(&token).await?)?)
     }
 
     /// 출구 노드 OS 규칙 적용기(`mesh_gateway::native()`)를 넣는다. 다음에 어댑터를 만들 때부터 쓴다.
@@ -429,13 +460,14 @@ impl Agent {
             agent_version: env!("CARGO_PKG_VERSION").into(),
             requested_tags: self.cfg.requested_tags.clone(),
         };
-        let resp = match self.control.register(sso_token, &req).await {
+        let (key, resp, moved) = match self.register(sso_token, key, req).await {
             Ok(r) => r,
             Err(e) => {
                 self.shared.lock().unwrap().set_error(e.to_string());
                 return Err(e.into());
             }
         };
+        let old_token = if moved { self.secret_string(DEVICE_TOKEN).unwrap_or_default() } else { None };
         self.secrets.set(NODE_PRIVATE_KEY, &key)?;
         self.secrets.set(DEVICE_TOKEN, resp.device_token.as_bytes())?;
         AgentState {
@@ -447,6 +479,12 @@ impl Agent {
         }
         .save(&self.cfg.state_dir)?;
         tracing::info!(device = %resp.device_id, name = %resp.name, "등록했습니다");
+        // 예전 계정의 등록은 새 등록이 끝난 뒤에 푼다. 못 풀어도 이 기기는 그 토큰을 더 쓰지 않는다.
+        if let Some(t) = old_token {
+            if let Err(e) = self.control.logout(&t).await {
+                tracing::warn!(error = %e, "예전 계정의 기기 등록을 풀지 못했습니다");
+            }
+        }
         {
             let mut sh = self.shared.lock().unwrap();
             sh.phase = Phase::Disconnected;
@@ -454,6 +492,28 @@ impl Agent {
         }
         self.connect().await?;
         Ok(self.status().await)
+    }
+
+    /// 서버에 등록한다. 기기 키가 다른 계정의 것이라 거절되면 새 키로 한 번 더 등록한다(셋째 값이 `true`).
+    async fn register(&self, sso_token: &str, key: [u8; 32], mut req: RegisterRequest) -> Result<([u8; 32], RegisterResponse, bool), ControlError> {
+        let rejected = match self.control.register(sso_token, &req).await {
+            Ok(r) => return Ok((key, r, false)),
+            Err(e) => e,
+        };
+        let other_owner = match &rejected {
+            ControlError::Api { code, .. } if code == error_codes::KEY_IN_USE => true,
+            // 만료된 키를 바꾸려는데 그 키가 다른 계정의 것이다.
+            ControlError::Api { status: 403, code, .. } => code == error_codes::FORBIDDEN && req.old_node_key.is_some(),
+            _ => false,
+        };
+        if !other_owner {
+            return Err(rejected);
+        }
+        tracing::info!("기기 키가 다른 계정으로 등록돼 있어 새 키로 등록합니다");
+        let key = generate_private_key();
+        req.node_key = public_key(&key);
+        req.old_node_key = None;
+        self.control.register(sso_token, &req).await.map(|r| (key, r, true))
     }
 
     pub async fn logout(self: &Arc<Self>) -> anyhow::Result<()> {
@@ -658,6 +718,7 @@ impl Agent {
         for t in &m.tasks {
             t.abort();
         }
+        self.sso.set_map(None);
         self.remove_engine(&mut rt, MESH_ENGINE).await;
         // 어댑터 목록에 없었더라도(시작 도중 실패 등) 엔진은 멈춘다.
         let engine = m.engine.clone();
@@ -684,6 +745,8 @@ impl Agent {
             addresses: st.addresses,
             last_error: sh.last_error,
             last_error_at: sh.last_error_at,
+            owner_sub: self.sso.my_sub(),
+            remote_sessions: self.sso.status().active,
             engine,
         }
     }
@@ -860,6 +923,12 @@ async fn map_loop(agent: Arc<Agent>, token: String, engine: Arc<Engine>) {
                 }
                 since = map.version;
                 engine.apply_netmap(&map);
+                agent.sso.set_map(Some(&map));
+                agent.update_signal.send_if_modified(|v| {
+                    let changed = *v != map.update;
+                    v.clone_from(&map.update);
+                    changed
+                });
                 backoff.reset();
                 let mut sh = agent.shared.lock().unwrap();
                 sh.phase = Phase::Connected;
@@ -872,6 +941,7 @@ async fn map_loop(agent: Arc<Agent>, token: String, engine: Arc<Engine>) {
             }
             Err(e) if e.needs_login() => {
                 tracing::warn!(error = %e, "서버가 기기를 거절했습니다. 다시 로그인해야 합니다");
+                agent.sso.set_map(None);
                 let mut sh = agent.shared.lock().unwrap();
                 sh.phase = Phase::NeedsLogin;
                 sh.set_error(e.to_string());
@@ -953,6 +1023,7 @@ impl Handler for Arc<Agent> {
             Request::Tailscale { op } => self.tailscale(op).await,
             Request::UserRoutes { op } => self.user_routes(op).await,
             Request::RemoteHost { op } => self.remote_host(op).await,
+            Request::Desk => self.desk().await,
         };
         match r {
             Ok(v) => Response::ok(v),

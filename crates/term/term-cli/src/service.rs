@@ -157,7 +157,10 @@ mod imp {
     /// The registered settings as one JSON line, without the password hash. The key is readable by administrators only.
     fn config(env: &mut Env) -> Result<()> {
         let s = registry_settings()?;
-        writeln!(env.stdout, "{}", serde_json::json!({ "owner": s.owner, "port": s.port, "has_password": s.hash.is_some() }))?;
+        // Public: viewers check it before a login without a password. Empty until the service has run once.
+        let host_key = term_sshd::public_host_key(&s.host_key)?.unwrap_or_default();
+        let shown = serde_json::json!({ "owner": s.owner, "port": s.port, "has_password": s.hash.is_some(), "host_key": host_key });
+        writeln!(env.stdout, "{shown}")?;
         Ok(())
     }
 
@@ -389,6 +392,8 @@ mod imp {
             agent_pipe: Some(s.pipe.clone()),
             // Shells, commands and sftp run as the owner in their Windows session, never as SYSTEM.
             programs: term_sshd::Programs::OwnerSession { helper: std::env::current_exe()? },
+            // The console run is a test without the mesh agent's trust: keys stay refused there.
+            keys: s.as_service.then(|| Arc::new(crate::agent_ipc::AgentGate) as Arc<dyn term_sshd::keylogin::KeyGate>),
         };
         let (died, died_rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {

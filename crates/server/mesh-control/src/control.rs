@@ -38,28 +38,28 @@ pub struct ControlError {
 }
 
 impl ControlError {
-    fn new(status: u16, code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: u16, code: &'static str, message: impl Into<String>) -> Self {
         Self { status, code, message: message.into() }
     }
-    fn unauthorized(m: impl Into<String>) -> Self {
+    pub(crate) fn unauthorized(m: impl Into<String>) -> Self {
         Self::new(401, error_codes::UNAUTHORIZED, m)
     }
-    fn internal(e: impl std::fmt::Display) -> Self {
+    pub(crate) fn internal(e: impl std::fmt::Display) -> Self {
         tracing::error!(error = %e, "mesh-control 내부 오류");
         Self::new(500, "internal", "내부 오류")
     }
 }
 
-type CResult<T> = Result<T, ControlError>;
+pub(crate) type CResult<T> = Result<T, ControlError>;
 
-struct Dev {
-    row: DeviceRow,
+pub(crate) struct Dev {
+    pub(crate) row: DeviceRow,
     /// 지금 진행 중인 long-poll 수.
     active_polls: u32,
     /// 마지막 점검 때의 온라인 여부(바뀌면 변경 번호를 올린다).
-    online: bool,
+    pub(crate) online: bool,
     /// 로그아웃·만료되지 않았는가(마지막 점검 기준).
-    active: bool,
+    pub(crate) active: bool,
     /// 마지막으로 계산한 맵의 (버전, 내용 해시).
     sent: Option<(u64, u64)>,
 }
@@ -79,14 +79,20 @@ struct PeerData {
     last_seen: Option<i64>,
 }
 
-struct Inner {
-    store: Store,
-    devs: HashMap<DeviceId, Dev>,
+pub(crate) struct Inner {
+    pub(crate) store: Store,
+    pub(crate) devs: HashMap<DeviceId, Dev>,
     by_key: HashMap<NodeKey, DeviceId>,
     by_token: HashMap<[u8; 32], DeviceId>,
     used_v4: HashSet<u32>,
     snapshot: Option<Arc<Snapshot>>,
     policy_gen: u64,
+    /// 중앙 배포와 기기별 업데이트 상태.
+    pub(crate) updates: crate::rollout::Updates,
+    /// 기기가 보고한 원격 호스트 상태.
+    /// 지금 최고 관리자인 사용자(`sub`). 저장하지 않는다. 모르면 비어 있다.
+    super_admins: HashSet<String>,
+    pub(crate) remote_hosts: HashMap<DeviceId, mesh_proto::remote::RemoteHostReport>,
 }
 
 pub struct Control {
@@ -142,6 +148,8 @@ impl Control {
     ) -> mesh_store::Result<Arc<Self>> {
         store.migrate(db::MIGRATIONS)?;
         let rows = db::load_all(store.conn())?;
+        let updates = crate::rollout::Updates::load(store.conn())?;
+        let remote_hosts = crate::remote::load(store.conn())?;
         let t = now();
         let mut inner = Inner {
             store,
@@ -151,6 +159,9 @@ impl Control {
             used_v4: HashSet::with_capacity(rows.len()),
             snapshot: None,
             policy_gen: policy.generation(),
+            updates,
+            super_admins: HashSet::new(),
+            remote_hosts,
         };
         for row in rows {
             inner.by_key.insert(row.node_key, row.id.clone());
@@ -181,12 +192,12 @@ impl Control {
         *self.seq.borrow()
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// 상태가 바뀌었다: 스냅숏을 버리고 대기 중인 long-poll을 깨운다.
-    fn changed(&self, inner: &mut Inner) {
+    pub(crate) fn changed(&self, inner: &mut Inner) {
         inner.snapshot = None;
         self.seq.send_modify(|v| *v += 1);
     }
@@ -431,6 +442,8 @@ impl Control {
                 user_groups: r.owner_groups.clone(),
                 tags: r.tags.clone(),
                 online: d.online,
+                remote_port: inner.remote_hosts.get(&r.id).filter(|h| self.cfg.auto_remote && h.enabled).map(|h| h.port),
+                super_admin: self.cfg.super_admin_remote && !tagged && inner.super_admins.contains(&r.owner_sub),
             });
             snap.peers.push(PeerData {
                 node: Node {
@@ -479,14 +492,15 @@ impl Control {
     /// 기기 하나의 맵을 계산한다. 내용이 지난번과 같으면 지난번 버전을 그대로 쓴다.
     async fn compute_map(&self, id: &str, seq: u64) -> CResult<NetMap> {
         let _permit = self.map_permits.acquire().await.map_err(ControlError::internal)?;
-        let snap = {
+        let (snap, update) = {
             let mut inner = self.lock();
             match inner.devs.get(id) {
                 Some(d) if d.active => {}
                 Some(_) => return Err(ControlError::new(401, error_codes::KEY_EXPIRED, "노드 키가 만료되었습니다")),
                 None => return Err(ControlError::unauthorized("기기가 없습니다")),
             }
-            self.snapshot(&mut inner)
+            let update = inner.updates.order_for(&inner.devs[id].row);
+            (self.snapshot(&mut inner), update)
         };
         let Some(&me) = snap.index.get(id) else {
             return Err(ControlError::unauthorized("기기가 없습니다"));
@@ -533,6 +547,7 @@ impl Control {
             dns: self.cfg.dns.clone(),
             relays: self.cfg.relays.clone(),
             keepalive_secs: self.cfg.keepalive_secs,
+            update,
         };
         let body = serde_json::to_vec(&map).map_err(ControlError::internal)?;
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -645,6 +660,9 @@ impl Control {
         }
         inner.used_v4.remove(&dev.row.ipv4);
         db::delete(inner.store.conn(), id).map_err(ControlError::internal)?;
+        inner.updates.forget(inner.store.conn(), id).map_err(ControlError::internal)?;
+        inner.remote_hosts.remove(id);
+        crate::remote::forget(inner.store.conn(), id).map_err(ControlError::internal)?;
         self.changed(inner);
         Ok(true)
     }
@@ -652,6 +670,15 @@ impl Control {
     /// 활성 기기 목록(정책 계산 입력과 같은 모양).
     pub fn devices(&self) -> Vec<DeviceInfo> {
         self.current_snapshot().infos.clone()
+    }
+
+    /// 지금 최고 관리자인 사용자를 알린다. 바뀌면 맵을 다시 만든다.
+    pub fn set_super_admins(&self, subs: HashSet<String>) {
+        let mut inner = self.lock();
+        if inner.super_admins != subs {
+            inner.super_admins = subs;
+            self.changed(&mut inner);
+        }
     }
 
     /// 정책 기준정보가 바뀌었음을 바로 알린다(주기 점검을 기다리지 않음).

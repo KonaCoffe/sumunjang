@@ -1,6 +1,6 @@
 // 화면 없이 시험할 수 있는 순수 함수. 상태 표시, 트리 변환, RDP 프레임·입력 변환.
 import type { BadgeKind, TreeNode } from '@sumunjang/ui-shared';
-import type { AgentStatus, MonitorInfo, Node, ProtocolInfo, RdpInput, StatusEvent } from './types';
+import type { AgentStatus, MonitorInfo, Node, ProtocolInfo, RdpInput, StatusEvent, TreeView, AppInfo } from './types';
 
 // ---------- 연결 상태 ----------
 
@@ -47,12 +47,24 @@ export function needsRegistration(ev: StatusEvent | null): boolean {
   return !!ev?.ok && (ev.data?.phase === 'logged_out' || ev.data?.phase === 'needs_login');
 }
 
+/** 앱에 로그인한 계정과 이 기기를 등록한 계정이 다른가. 한쪽이라도 모르면 다르다고 하지 않는다. */
+export function ownerMismatch(info: Pick<AppInfo, 'signed_in' | 'user_sub'> | null, ev: StatusEvent | null): boolean {
+  const owner = ev?.ok ? ev.data?.owner_sub : null;
+  return !!info?.signed_in && !!info.user_sub && !!owner && owner !== info.user_sub;
+}
+
 /** 앱의 로그인 토큰을 갱신할 수 없을 때 Rust(commands.rs `access_token`)가 돌려주는 오류 문구. */
 export const NEED_LOGIN_ERROR = '다시 로그인해야 합니다';
 
 /** 등록 실패가 앱 로그인을 다시 해야 하는 경우인지(그러면 기기 이름이 아니라 로그인을 다시 묻는다). */
 export function isNeedLogin(err: string): boolean {
   return err.includes(NEED_LOGIN_ERROR);
+}
+
+/** 내 PC에 처음 접속하거나 비밀번호가 틀렸을 때 Rust(own_pc.rs)가 돌려주는 문구. 이때만 대상 PC의 비밀번호를 묻는다. */
+const PC_PASSWORD_ERRORS = ['대상 PC의 비밀번호가 한 번 필요합니다', '대상 PC의 비밀번호가 맞지 않습니다'];
+export function asksPcPassword(err: string): boolean {
+  return PC_PASSWORD_ERRORS.some((m) => err.includes(m));
 }
 
 /** 메시 IP(첫 주소에서 접두사 길이를 뗀다). */
@@ -114,6 +126,18 @@ export function toTreeNodes(nodes: Node[] | undefined): TreeNode[] {
     meta: n.kind === 'session' && n.conn ? `${n.conn.protocol} · ${n.conn.host}` : undefined,
     children: n.kind === 'folder' ? toTreeNodes(n.children) : undefined,
   }));
+}
+
+/** 관리 연결을 내 장비와 회사 제공으로 나눈다. */
+export function splitManaged(tree: TreeView): { own: Node[]; company: Node[] } {
+  const all = tree.managed?.children ?? [];
+  const own = (n: Node) => !!tree.targets?.[n.id]?.own;
+  return { own: all.filter(own), company: all.filter((n) => !own(n)) };
+}
+
+/** 관리 연결에는 접속할 계정이 없다. 앱 안에서 여는 방식이면 개인 연결로 복사해 계정을 넣어야 한다. */
+export function needsAccount(n: Node, mode: OpenMode): boolean {
+  return isManaged(n.id) && !n.conn?.user && mode !== 'external' && mode !== 'unsupported';
 }
 
 export function findNode(root: Node | null | undefined, id: string): Node | null {

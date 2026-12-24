@@ -61,6 +61,7 @@ async fn start() -> Lab {
         password: None,
         agent_pipe: None,
         programs: term_sshd::Programs::Own,
+        keys: None,
     };
     let owner = Account::parse("TESTBOX\\Tester");
     tokio::spawn(async move { term_sshd::serve(listener, &config, owner, Arc::new(Fake)).await });
@@ -405,6 +406,7 @@ async fn an_agent_that_speaks_first_reaches_the_client() {
         password: None,
         agent_pipe: None,
         programs: term_sshd::Programs::Own,
+        keys: None,
     };
     let owner = Account::parse(r"TESTBOX\Tester");
     tokio::spawn(async move { term_sshd::serve(listener, &config, owner, Arc::new(Fake)).await });
@@ -436,6 +438,7 @@ async fn a_compressed_connection_carries_an_agent_that_speaks_first() {
         password: None,
         agent_pipe: None,
         programs: term_sshd::Programs::Own,
+        keys: None,
     };
     let owner = Account::parse(r"TESTBOX\Tester");
     tokio::spawn(async move { term_sshd::serve(listener, &config, owner, Arc::new(Fake)).await });
@@ -480,6 +483,7 @@ async fn desktop_only_mode_tunnels_to_a_pipe_and_refuses_programs() {
         password: None,
         agent_pipe: Some(name),
         programs: term_sshd::Programs::Refused,
+        keys: None,
     };
     let owner = Account::parse(r"TESTBOX\Tester");
     tokio::spawn(async move { term_sshd::serve(listener, &config, owner, Arc::new(Fake)).await });

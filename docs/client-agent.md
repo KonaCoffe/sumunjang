@@ -39,7 +39,8 @@ OS 네트워크 설정을 바꾸는 곳은 `mesh_agent::agent::reconcile` 하나
 | `auto_connect` | `true` | 서비스 시작 때 등록돼 있으면 연결 |
 | `gateway_wan` | 없음 | Linux 출구 노드에서 SNAT로 내보낼 바깥 인터페이스(예: `eth0`). 없으면 어댑터가 아닌 모든 인터페이스 |
 | `tailscale_helper` | 없음 | Tailscale 보조 프로그램 경로. 없으면 agent 실행 파일 옆의 `sumunjang-tailscale`(15장) |
-| `update_channel` | `"stable"` | 자체 업데이트 채널(영문 소문자·숫자·하이픈 1~32자). 설치 때 정한다. 업데이트 확인은 아직 연결하지 않았다([installer.md](installer.md) 4.4) |
+| `update_channel` | `"stable"` | 자체 업데이트 채널(영문 소문자·숫자·하이픈 1~32자). 설치 때 정한다 |
+| `auto_update` | `true` | 중앙 배포 신호를 받으면 스스로 업데이트한다. `false`면 설치하지 않고 서버에 그렇게 알린다([installer.md](installer.md) 4.4) |
 
 서버 주소와 업데이트 채널은 `mesh-agent configure`로 바꾼다(관리자 권한). 설치 프로그램과 앱의 첫 실행 화면이 이 명령을 부른다.
 파일에 있던 다른 항목은 그대로 두고, 값을 검사한 뒤 원자적으로 쓴다. 실행 중인 서비스는 다시 시작해야 새 값을 쓴다.
@@ -72,11 +73,11 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 
 | 요청 | 필요 역할 | 응답 `data` |
 |---|---|---|
-| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `last_error`(자동 연결을 포함해 연결을 시작하지 못한 이유도 남는다), 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
+| `{"cmd":"status"}` | viewer | `version`(agent 판), `pid`, `phase`(`logged_out`/`disconnected`/`connecting`/`connected`/`needs_login`), 기기 정보, `owner_sub`(이 기기를 등록한 사용자. 맵을 받기 전이거나 태그 기기면 `null`), `last_error`(자동 연결을 포함해 연결을 시작하지 못한 이유도 남는다), 엔진 상태(피어별 경로·핸드셰이크·바이트, 출구 경로표, 버린 패킷 수) |
 | `{"cmd":"routes"}` | viewer | 설치할 OS 경로(`tun`/`blackhole`), 아직 적용 못 한 경로(`pending`), 출구 경로표 |
 | `{"cmd":"whereis","ip":"203.0.113.7"}` | viewer | `destination`(`self_addr`/`mesh`/`egress`/`subnet`/`direct`, 출구면 규칙 ID·동작·장애 여부·출구 이름), 맞는 OS 경로 |
 | `{"cmd":"connect"}` / `{"cmd":"disconnect"}` | operator | `{}` |
-| `{"cmd":"login","token":"<SSO access token>","hostname":"<기기 이름, 선택>"}` | operator | 등록 후 연결한 상태(`status`와 같음). `hostname`이 없거나 비면 OS 호스트 이름을 쓴다(`sumunjang-app`의 첫 실행에서 사용자가 정한 이름을 넘긴다) |
+| `{"cmd":"login","token":"<SSO access token>","hostname":"<기기 이름, 선택>"}` | operator | 등록 후 연결한 상태(`status`와 같음). `hostname`이 없거나 비면 OS 호스트 이름을 쓴다(`sumunjang-app`의 첫 실행에서 사용자가 정한 이름을 넘긴다). 기기 키가 다른 사용자의 것이면 새 키로 등록하고 예전 등록을 푼다 |
 | `{"cmd":"logout"}` | operator | `{}` (서버에 알리고 비밀·상태 파일을 지운다) |
 | `{"cmd":"wg_list"}` | viewer | `items[]`: `profile`(이름, 순서, 주소, DNS, 피어 공개키·AllowedIPs·엔드포인트, 규칙표 접두사 `routes`, 경고. **비밀 없음**), `connected`, `status`(연결 중이면 피어별 핸드셰이크·바이트, 버린 패킷 수) |
 | `{"cmd":"wg_import","name":"office","conf":"<.conf 텍스트>","options":{"allow_default_route":false,"routes":[]}}` | operator | `{profile, connected}`. `options`는 생략 가능. 같은 이름이면 바꾸고, 연결 중이었으면 다시 연결한다. 0/0 처리는 8.2 |
@@ -90,6 +91,9 @@ sudo /Library/Sumunjang/mesh-agent configure --server-url https://mesh.example.c
 | `{"cmd":"ac_set_auto","name":"office","enabled":true}` | operator | `{}`. 서비스가 시작될 때 자동 연결(11.5) |
 | `{"cmd":"axgate","op":"list"\|"status",…}` / `{"cmd":"axgate","op":"import"\|"connect"\|"disconnect"\|"remove"\|"set_auto",…}` | viewer / operator | AXGate SSL VPN(13장) |
 | `{"cmd":"remote_host","op":"status"}` / `{"cmd":"remote_host","op":"enable","owner":"PC\\me","port":2222,"password":"…","windows_password":false}` / `{"cmd":"remote_host","op":"disable"}` | viewer / admin | 이 PC를 Sumunjang Remote로 원격 접속할 수 있게 하기(Windows만). agent 옆 `term-cli.exe service install --owner <owner> --port <port>`/`service uninstall`을 실행하고 `{state, port, owner, has_password}`를 준다. `state`는 `running`/`stopped`/`not_installed`, Windows가 아니면 `unsupported`(켜기·끄기는 오류). 꺼져 있을 때 `port`는 권하는 빈 포트(22, 2222, 2223, 2224 순)다. 켜져 있을 때 `enable`은 설정을 바꾼다(열린 원격 세션은 끊긴다). `owner`는 이 PC에 있는 Windows 사용자 계정 하나. `port`를 빼면 앞서 정한 값(처음이면 22), 다른 프로그램이 쓰는 포트면 아무것도 바꾸지 않고 오류. `password`는 원격 접속 전용 비밀번호(8자 이상)로 term-cli의 표준 입력으로만 넘기고 해시만 저장된다. 빼면 앞서 정한 것을 그대로 두고, `windows_password: true`면 지우고 Windows 비밀번호로 로그인한다. 전용 비밀번호가 있는데 계정을 바꾸면 새 비밀번호를 함께 정해야 한다 |
+| `{"cmd":"remote_host","op":"set_sso","enabled":true}` / `{"cmd":"remote_host","op":"forget","node_key":"…"}` | admin | 내 다른 장비가 비밀번호 없이 이 PC 화면에 들어오는 것을 허용·금지, 확인한 장비 빼기([remote-sso-login.md](remote-sso-login.md)). 기본은 꺼짐이고, 끄면 확인한 장비 목록도 지운다. `status`의 `sso`는 `{enabled, trusted:[{node_key,name,added_at}], active:[{name,since}]}`이고 원격 호스트가 꺼져 있으면 `null` |
+| `{"cmd":"remote_host","op":"sso_check" / "sso_trust" / "sso_alive", …}` | admin | 원격 호스트 서비스만 쓴다: 이 SSH 공개키와 출발 주소를 받아도 되는지, 비밀번호를 확인한 장비 기록, 열린 세션을 이어도 되는지 |
+| `{"cmd":"desk"}` | viewer | 이 기기에서 접속할 수 있는 원격 대상(`GET /api/v1/me/desk`를 기기 토큰으로 받아 그대로 준다) |
 
 응답: `{"ok":true,"data":…}` 또는 `{"ok":false,"error":"…"}`.
 
@@ -286,7 +290,7 @@ sudo mesh-agent ctl disconnect             # 테이블·경로·DNS가 사라지
 - 재로그인이 필요할 때(`needs_login`) 마지막 맵으로 엔진이 계속 돈다. 자동으로 끊을지 정책이 필요하다.
 - 등록 토큰(5분 1회용) 흐름, 서버 서명 메시지 검증, HTTP/2 스트림(서버도 아직 long-poll).
 - macOS `os_version`.
-- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 자체 업데이트의 설치 실행과 `mesh-agent` 연결도 남았다(installer.md 4.4).
+- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 중앙 배포는 실제 기기에서 끝까지 올려 보는 확인이 남았다(installer.md 4.6).
 
 ## 11. FortiGate SSL VPN 엔진
 

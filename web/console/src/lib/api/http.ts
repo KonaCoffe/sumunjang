@@ -15,6 +15,7 @@ import type {
   DiagKind, DiagResult, NotificationPrefs, SamlSp, SqlPreview, SqlRunResult, SsoHubEvent, SsoOverview, SyncStatus,
   UserSyncRequest, UserSyncResult,
   NewSsoUser, SsoUserCreated, SsoUserDeleted,
+  NewRollout, RemoteAuditEntry, Rollout, UpdatesOverview,
 } from './types';
 
 const DIR = '/api/v1/directory';
@@ -136,6 +137,11 @@ export class HttpApi implements ConsoleApi {
   device(id: string) { return this.req<ConsoleDevice>('GET', `${CON}/devices/${enc(id)}`); }
   deleteDevice(id: string) { return this.req<void>('DELETE', `${CON}/devices/${enc(id)}`); }
   expireUser(sub: string) { return this.req<{ expired: number }>('POST', `${CON}/users/${enc(sub)}/expire`); }
+
+  remoteAudit(q?: ListQuery) { return this.req<Page<RemoteAuditEntry>>('GET', `${CON}/remote-audit${qs(q)}`); }
+  updates() { return this.req<UpdatesOverview>('GET', `${CON}/updates`); }
+  startRollout(r: NewRollout) { return this.req<Rollout>('POST', `${CON}/updates/rollouts`, r); }
+  stopRollout(id: number) { return this.req<void>('DELETE', `${CON}/updates/rollouts/${id}`); }
 
   list<S extends Seg>(seg: S, q?: ListQuery) { return this.req<Page<Segs[S]>>('GET', `${DIR}/${seg}${qs(q)}`); }
   get<S extends Seg>(seg: S, id: string) { return this.req<Segs[S]>('GET', `${DIR}/${seg}/${enc(id)}`); }

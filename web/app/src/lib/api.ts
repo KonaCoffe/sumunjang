@@ -62,6 +62,9 @@ export const api = {
   remoteHostGet: () => call<RemoteHostStatus>('remote_host_get'),
   /** 켜져 있을 때 다시 켜면 설정을 바꾼다. 전용 비밀번호는 저장하지 않고 agent로만 넘긴다. */
   remoteHostSet: (enabled: boolean, set?: RemoteHostSet) => call<RemoteHostStatus>('remote_host_set', { enabled, ...set }),
+  /** 내 다른 장비가 비밀번호 없이 이 PC에 접속하는 것을 허용할지. */
+  remoteHostSso: (enabled: boolean) => call<RemoteHostStatus>('remote_host_sso', { enabled }),
+  remoteHostForget: (nodeKey: string) => call<RemoteHostStatus>('remote_host_forget', { nodeKey }),
   ssoLogin: () => call<string>('sso_login'),
   ssoCancel: () => call<void>('sso_cancel'),
   registerDevice: (name: string) => call<unknown>('register_device', { name }),
@@ -174,6 +177,7 @@ export const api = {
     const events = be().channel<SessionEvent>();
     frames.onmessage = onFrame;
     events.onmessage = onEvent;
+    if (creds.own) return call<Opened>('sumunjang_open_own', { nodeId, password: creds.password || null, width, height, onFrame: frames, onEvent: events });
     return call<Opened>('sumunjang_open', {
       nodeId, password: creds.password || null, passphrase: creds.passphrase || null, useSaved: !!creds.useSaved, save: !!creds.save,
       width, height, onFrame: frames, onEvent: events,

@@ -22,6 +22,8 @@ pub struct ServerConfig {
     pub edge: Option<mesh_edge::EdgeConfig>,
     /// Tailscale 호환 서브 앱(`mesh-ts-compat`). 기본 꺼짐. 켜려면 `public_url`이 필요하다.
     pub ts_compat: mesh_ts_compat::TsCompatConfig,
+    /// 비밀번호 없는 원격 로그인을 허가받을 수 있는 OAuth 클라이언트 ID(수문장 앱). 비우면 아무도 허가받지 못한다.
+    pub remote_login_clients: Vec<String>,
 }
 
 impl Default for ServerConfig {
@@ -34,6 +36,7 @@ impl Default for ServerConfig {
             control: mesh_control::ControlConfig::default(),
             edge: None,
             ts_compat: mesh_ts_compat::TsCompatConfig::default(),
+            remote_login_clients: vec!["sumunjang-app".into()],
         }
     }
 }

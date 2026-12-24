@@ -9,7 +9,8 @@ use mesh_store::Migration;
 use rusqlite::{params, Connection, Row};
 use std::net::SocketAddr;
 
-pub const MIGRATIONS: &[Migration] = &[Migration {
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
     module: "control",
     version: 1,
     sql: "CREATE TABLE control_device (
@@ -35,7 +36,10 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
     logged_out    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX control_device_owner ON control_device(owner_sub);",
-}];
+    },
+    Migration { module: "control", version: 2, sql: crate::rollout::SCHEMA },
+    Migration { module: "control", version: 3, sql: crate::remote::SCHEMA },
+];
 
 /// 저장되는 기기 상태. 실행 중 상태(온라인 등)는 [`crate::control`]에 따로 둔다.
 #[derive(Debug, Clone)]
@@ -63,7 +67,7 @@ pub struct DeviceRow {
     pub logged_out: bool,
 }
 
-fn os_str(os: Os) -> &'static str {
+pub(crate) fn os_str(os: Os) -> &'static str {
     match os {
         Os::Windows => "windows",
         Os::Macos => "macos",

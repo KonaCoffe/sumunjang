@@ -29,6 +29,9 @@
 3. 기본 거부: 규칙이 없거나, 사용자가 비활성이거나 기준정보에 없으면 빈 목록이다.
 4. 서비스 대상 규칙이 아니어도(예: 그룹 → 그룹, 모든 포트) 정책이 그 포트를 열면 목록에 나온다.
 5. 호출 기기 자신을 가리키는 서비스는 빠진다.
+6. 같은 사용자가 등록한 PC는 원격 호스트를 켰다고 보고하면 서비스가 없어도 넣는다(`service_id`는 빈 문자열, `own: true`).
+   이때도 2의 판정을 통과해야 한다. `control.auto_remote`가 켜져 있으면(기본) 그 원격 포트를 정책이 자동으로 연다. 태그 기기는 대상이 아니다.
+   최고 관리자의 기기가 부르면 원격 호스트를 켠 다른 사용자의 기기와 태그 기기도 넣는다(`control.super_admin_remote`). 이때 `own`과 `sso`는 `false`다.
 
 ## 응답
 
@@ -51,6 +54,8 @@ interface DeskTarget {
   os: "windows" | "macos" | "linux" | "other" | null;
   online: boolean;               // 대상(또는 라우터)이 지금 온라인인지
   description: string;
+  own: boolean;                  // 같은 사용자의 장비
+  sso: boolean;                  // 비밀번호 없는 접속을 켰다(아래 허가를 받을 수 있다)
 }
 ```
 
@@ -77,3 +82,13 @@ interface DeskTarget {
 ```
 
 `sumunjang-remote`는 Sumunjang Remote(`term-remote`)다. SSH 위로 지나가므로 포트는 보통 22다.
+
+## 비밀번호 없는 접속 (`crates/server/mesh-desk/src/login.rs`)
+
+흐름과 이유는 [remote-sso-login.md](../remote-sso-login.md). 타입은 `mesh_proto::remote`.
+
+| 메서드·경로 | 인증 | 내용 |
+|---|---|---|
+| `POST /api/v1/me/remote/grants` | SSO access token(`remote_login_clients`에 있는 앱이 받은 것만) | `{from_device, to_device, public_key}` → `{address, port, host_key, expires_in_secs}`. 허가는 60초, 한 번만. 조건이 하나라도 맞지 않으면 403, 1분에 20번을 넘으면 429 |
+| `POST /api/v1/mesh/remote-host` | 기기 토큰 | 원격 호스트 상태 보고 `{enabled, port, host_key, sso}` |
+| `POST /api/v1/mesh/remote-host/redeem` | 대상 PC의 기기 토큰 | `{from_device, public_key}`. 발급 때의 조건을 다시 확인하고 허가를 없앤다 |

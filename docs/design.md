@@ -311,6 +311,8 @@ sequenceDiagram
 ### 3.7 원격 데스크톱 `mesh-desk` (카탈로그)
 
 - **범위**: RustDesk는 **서버(hbbs/hbbr)와 클라이언트 연동 모두** 범위 밖이다. RustDesk 프로토콜 구현, `mesh-agent`의 RustDesk 설정, 21118 포트 정책, 외부 RustDesk 실행을 하지 않는다.
+- **내 장비끼리는 자동**: 같은 사용자의 장비는 원격 접속을 켠 PC의 원격 포트에 규칙 없이 닿는다(설정 `control.auto_remote`로 끔). PC에서 따로 켜면 비밀번호 없이 화면이 열린다([remote-sso-login.md](remote-sso-login.md)).
+- **최고 관리자는 모든 기기에**: 최고 관리자의 장비는 규칙 없이 모든 활성 기기의 원격 접속 포트(SSH·RDP·VNC·수문장 원격)에 닿는다(설정 `control.super_admin_remote`로 끔). 여는 것은 포트뿐이다. 남의 PC에는 그 PC의 비밀번호가 있어야 들어간다. 역할을 읽지 못하면 최고 관리자로 보지 않는다.
 - **원격 데스크톱 수단**: Sumunjang Remote(`term-remote`), RDP(IronRDP), VNC를 메시 위에서 쓴다 (4.4).
 - **`mesh-desk`**는 서버 쪽 작은 모듈이다.
   - 사용자가 접속할 수 있는 원격 데스크톱 대상 목록(카탈로그)과 기기별 연결 정보(메시 IP, 수단, 포트)를 계산해 `GET /api/v1/me/desk`로 준다.
@@ -364,10 +366,12 @@ sequenceDiagram
 | API | 내용 |
 |---|---|
 | `GET /api/v1/me/profile` | 사용자, 그룹, 내 기기, 서버 설정 |
-| `GET /api/v1/me/catalog` | 내가 접근할 수 있는 **관리 연결** 목록. 서비스와 접근 규칙에서 계산한다 |
-| `GET /api/v1/me/desk` | 내가 접속할 수 있는 원격 데스크톱 대상(기기, 메시 IP, 수단: Sumunjang Remote/RDP/VNC) |
+| `GET /api/v1/me/desk` | 내가 접속할 수 있는 원격 데스크톱 대상(기기, 메시 IP, 수단: Sumunjang Remote/RDP/VNC). 앱의 관리 연결 목록이며, 원격 접속을 켠 내 장비도 자동으로 들어간다. 기기 토큰이 필요해 `mesh-agent`가 받아 앱에 준다(IPC `desk`) |
+| `POST /api/v1/me/remote/grants` | 내 PC에 비밀번호 없이 들어갈 60초 일회용 허가. SSO access token([remote-sso-login.md](remote-sso-login.md)) |
 | `GET`·`PUT /api/v1/me/prefs/{kind}` | 사용자별 개인 설정(`mesh-prefs`). `kind`: `term_connections`(개인 원격접속 연결), `vpn_profiles`(VPN 프로필 설정), `routes`(내 라우팅 규칙). SSO access token으로 부르고, 비활성 사용자는 403. 쓰기는 `base_revision`이 지금 판과 같을 때만(다르면 409와 지금 문서). 비밀처럼 보이는 키(password, secret, private_key, token 등)에 값이 있으면 400. 문서 하나 256 KiB까지 |
 | `GET /api/v1/updates/{os}/{channel}` | 서명된 업데이트 정보 |
+| `POST /api/v1/mesh/remote-host`, `…/remote-host/redeem` | 대상 PC의 agent가 원격 호스트 상태를 보고하고, 받은 허가를 쓴다. 기기 토큰 |
+| `POST /api/v1/mesh/update` | 기기의 버전·업데이트 상태 보고 → 지금 따라야 할 배포 |
 | `GET /api/v1/events` (SSE) | 카탈로그와 정책 변경 알림 |
 
 ---
@@ -513,7 +517,7 @@ sequenceDiagram
 - **자체 업데이트**
   - 서명을 확인한 뒤 업데이트한다. Ed25519 서명(`term-remote/src/update.rs`와 같은 방식)이다.
   - 형식 `mesh_proto::update`, 서버 `GET /api/v1/updates/{os}/{channel}`(서명된 파일을 그대로 줌, 서버에 키 없음), 클라이언트 확인 `mesh-update`(내장 키 없으면 거부), 서명 도구 `mesh-update-sign`.
-  - 서비스와 앱을 함께 업데이트한다. 설치 실행과 `mesh-agent` 연결, Windows 사용자 영역 앱의 업데이트 방식은 남았다.
+  - 서비스와 앱을 함께 업데이트한다. 관리자가 콘솔에서 배포를 시작하면 `NetMap.update`로 신호가 가고 `mesh-agent`가 확인·설치한다([installer.md](installer.md) 4.4). 신호는 방아쇠일 뿐이고 믿는 근거는 서명이다.
 
 ### 4.8 macOS 공백
 
@@ -604,7 +608,7 @@ sumunjang/
 | 리스너 분리·ACME (`mesh-edge`) | `apps/sumunjang-server/tests/edge.rs`, 가짜 ACME CA | 실제 ACME 발급 |
 | Tailscale 호환 (`mesh-ts-compat`) | 3.8 | 실제 Tailscale 앱·CLI 접속과 데이터 경로 |
 | 표준 WireGuard, 사내 SSL VPN 엔진 | 가짜 게이트웨이 시험 | 실제 서버·장비 연결([client-agent.md](client-agent.md)) |
-| 설치 파일·업데이트 | macOS `.pkg` 생성·내용 확인 | Windows 빌드, 서명·공증, 업데이트 설치 실행([installer.md](installer.md)) |
+| 설치 파일·업데이트 | macOS `.pkg` 생성·내용 확인 | Windows 빌드, 서명·공증, 중앙 배포의 실제 기기 확인([installer.md](installer.md)) |
 | CI | `rust`·`term`·`web` 워크플로([ci.md](ci.md)) | — |
 
 **후속 과제: 사용자용 SSO 화면을 Svelte로 옮기기.** `/sso/login`·`/sso/portal`·`/sso/consent`·`/sso/device`·`/sso/forgot`·`/sso/reset`은 React 묶음(`web/sso` → `sso_ui.html`)이 그린다.

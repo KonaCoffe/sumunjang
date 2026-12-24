@@ -150,6 +150,9 @@ fn main() -> anyhow::Result<()> {
         }
         #[cfg(windows)]
         "install" => mesh_agent::service::install(),
+        // 서비스가 로그인한 사용자의 권한으로 부른다(user_app.rs).
+        #[cfg(windows)]
+        "apply-user-app" => mesh_agent::user_app::apply(),
         #[cfg(windows)]
         "uninstall" => mesh_agent::service::uninstall(),
         _ => usage(),

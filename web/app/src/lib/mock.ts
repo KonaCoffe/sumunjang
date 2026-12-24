@@ -31,6 +31,8 @@ export function mockBackend(): Backend {
     name: settings.device_name,
     addresses: settings.onboarded ? ['100.64.0.12/32'] : [],
     last_error: null,
+    // ?mismatch면 다른 계정으로 등록된 기기를 흉내 낸다.
+    owner_sub: new URLSearchParams(location.search).has('mismatch') ? 'admin' : 'han',
     engine: {
       egress: {
         entries: [
@@ -78,8 +80,15 @@ export function mockBackend(): Backend {
     id: 'm:root',
     name: '회사 제공',
     kind: 'folder',
-    children: [{ id: 'm:bastion', name: 'bastion', kind: 'session', conn: { protocol: 'ssh', host: 'bastion.mesh', user: 'me' } }],
+    children: [
+      { id: 'm:device:home', name: 'home-pc', kind: 'session', conn: { protocol: 'sumunjang', host: '100.64.0.21', port: 2222 } },
+      { id: 'm:device:old', name: 'office-pc', kind: 'session', conn: { protocol: 'sumunjang', host: '100.64.0.22', port: 22 } },
+      { id: 'm:bastion', name: 'bastion', kind: 'session', conn: { protocol: 'ssh', host: 'bastion.mesh', user: 'me' } },
+    ],
   };
+  // home-pc는 비밀번호 없는 접속을 켰고, 처음에는 그 PC의 비밀번호(pc-password)를 한 번 묻는다.
+  const targets = { 'm:device:home': { own: true, sso: true, online: true }, 'm:device:old': { own: true, sso: false, online: false } };
+  let homeTrusted = false;
   const listeners = new Set<(p: StatusEvent) => void>();
   const ev = (): StatusEvent =>
     agentUp ? { ok: true, data: structuredClone(status), error: null } : { ok: false, data: null, error: 'agent에 연결할 수 없습니다(가짜: 서비스 중지됨)' };
@@ -171,7 +180,8 @@ export function mockBackend(): Backend {
   let autostartOn = true;
   // 가짜 PC는 22번을 다른 프로그램이 쓰고 있다.
   let remoteHostCfg: { port: number; owner: string; has_password: boolean } | null = null;
-  const remoteHost = () => ({ state: remoteHostCfg ? 'running' : 'not_installed', port: 2222, owner: null, has_password: false, ...remoteHostCfg, default_owner: 'HAN-PC\\han' });
+  let remoteSso = { enabled: false, trusted: [] as { node_key: string; name: string; added_at: number }[], active: [] };
+  const remoteHost = () => ({ state: remoteHostCfg ? 'running' : 'not_installed', port: 2222, owner: null, has_password: false, ...remoteHostCfg, sso: remoteHostCfg ? structuredClone(remoteSso) : null, default_owner: 'HAN-PC\\han' });
   // 내 라우팅 규칙과 다른 기기에서 쓰는 프로필(서버와 맞춘 결과의 흉내).
   let userRoutes: { prefix: string; via: string; enabled: boolean }[] = [{ prefix: '10.30.0.0/16', via: 'forti:office', enabled: true }];
   const isOn = (via: string) => via === 'direct' || vpns.some((v) => `${v.engine}:${v.profile.name}` === via && v.connected && v.phase !== 'needs_login');
@@ -292,6 +302,7 @@ export function mockBackend(): Backend {
       settings: structuredClone(settings),
       signed_in: signedIn,
       user: signedIn ? '한솔' : '',
+      user_sub: signedIn ? 'han' : '',
       os: /Mac/.test(navigator.platform) ? 'macos' : 'windows',
       device_name_suggestion: 'han-mbp',
       vault_error: null,
@@ -329,7 +340,7 @@ export function mockBackend(): Backend {
       await sleep(600);
       settings.device_name = a.name;
       settings.onboarded = true;
-      status = { ...status, phase: 'connected', name: a.name, device_id: 'dev_01', addresses: ['100.64.0.12/32'] };
+      status = { ...status, phase: 'connected', name: a.name, owner_sub: 'han', device_id: 'dev_01', addresses: ['100.64.0.12/32'] };
       emit();
       return status;
     },
@@ -371,6 +382,15 @@ export function mockBackend(): Backend {
         if (a.port === 22) throw '포트 22은(는) 다른 프로그램이 쓰고 있습니다. 다른 포트를 고르세요(예: 2222)';
         remoteHostCfg = { port: a.port, owner: a.owner, has_password: !a.windowsPassword };
       }
+      return remoteHost();
+    },
+    remote_host_sso: async (a) => {
+      await sleep(300);
+      remoteSso = { enabled: !!a.enabled, trusted: a.enabled ? [{ node_key: 'k1', name: 'han-mac', added_at: 1766500000 }] : [], active: [] };
+      return remoteHost();
+    },
+    remote_host_forget: (a) => {
+      remoteSso.trusted = remoteSso.trusted.filter((d) => d.node_key !== a.nodeKey);
       return remoteHost();
     },
     prefs_sync: async () => {
@@ -418,7 +438,7 @@ export function mockBackend(): Backend {
     agent_logs: (a) =>
       Array.from({ length: Math.min(Number(a.lines ?? 300), 40) }, (_, i) => `2026-12-06T02:${String(i).padStart(2, '0')}:00Z  INFO mesh_agent::agent: 가짜 로그 ${i + 1}`).join('\n'),
     open_window: () => undefined,
-    term_tree: () => ({ personal: structuredClone(personal), managed: structuredClone(managed), managed_note: null }),
+    term_tree: () => ({ personal: structuredClone(personal), managed: structuredClone(managed), managed_note: null, targets }),
     refresh_catalog: () => handlers.term_tree({}),
     term_schema: () => schema,
     term_add: (a) => {
@@ -534,6 +554,13 @@ export function mockBackend(): Backend {
       sumunjangMonitors.set(opened.sid, { events: a.onEvent, current: '\\\\.\\DISPLAY1' });
       setTimeout(() => sendMonitors(opened.sid), 300);
       return opened;
+    },
+    sumunjang_open_own: async (a) => {
+      await sleep(300);
+      if (!homeTrusted && !a.password) throw '이 장비에서 처음 접속합니다. 대상 PC의 비밀번호가 한 번 필요합니다';
+      if (!homeTrusted && a.password !== 'pc-password') throw '대상 PC의 비밀번호가 맞지 않습니다';
+      homeTrusted = true;
+      return (handlers as any).sumunjang_open(a);
     },
     sumunjang_select_monitor: (a) => {
       const m = sumunjangMonitors.get(a.sid);
