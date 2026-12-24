@@ -47,6 +47,8 @@ AppVerName=Sumunjang {#AppVersion}
 AppPublisher=Sumunjang
 VersionInfoVersion={#AppVersion}
 DefaultDirName={commonpf64}\Sumunjang
+; 예전 제품(KonnaMesh)과 AppId가 같아, 켜 두면 그 폴더(C:\Program Files\Konna)를 물려받는다. 늘 위 폴더에 깐다.
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -114,7 +116,7 @@ Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\Sumunjang"" /inheri
 #ifdef HaveWebView2Bootstrapper
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; Flags: waituntilterminated; Check: NeedsWebView2; StatusMsg: "WebView2 런타임을 설치하는 중..."
 #endif
-; 처음 설치면 등록하고, 업데이트면 이미 있으므로 실패해도 그대로 간다(Inno는 [Run]의 종료 코드를 보지 않는다).
+; 처음 설치면 등록하고, 이미 있으면 이 폴더의 exe를 가리키게 고친다(예전 폴더에서 옮겨 오는 업데이트).
 Filename: "{app}\mesh-agent.exe"; Parameters: "install"; Flags: runhidden; StatusMsg: "Sumunjang 서비스를 등록하는 중..."
 ; 서버 주소·업데이트 채널: 마법사 페이지나 /SERVER= /CHANNEL=로 받은 값. 서비스를 시작하기 전에 쓴다.
 ; NormalizeServer·ChannelValid가 따옴표·공백 없는 값만 통과시키고, mesh-agent configure가 한 번 더 검사한다.
@@ -125,7 +127,7 @@ Filename: "{sys}\sc.exe"; Parameters: "start {#ServiceName}"; Flags: runhidden; 
 ; Sumunjang Remote 호스트: 설치한 사용자를 주인으로 등록한다(Sumunjang Term이 등록한 같은 서비스가 있으면 이 exe로 바꾼다).
 ; 이름만 넘기면 로컬 계정으로 보므로 도메인 계정도 로그인할 수 있게 DOMAIN\이름으로 넘긴다.
 ; 처음 설치면 작업 선택을 따르고, 업데이트면 서비스가 이미 있을 때만 다시 등록한다(PrepareToInstall이 멈춘 것을 새 exe로 띄운다).
-Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{%USERDOMAIN}\{username}"" --port {code:GetRemotePort}"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
+Filename: "{app}\term-cli.exe"; Parameters: "service install --owner ""{code:GetRemoteOwner}"" --port {code:GetRemotePort}"; Flags: runhidden; Check: RemoteHostWanted; StatusMsg: "Sumunjang Remote 호스트를 등록하는 중..."
 Filename: "{#UserAppDir}\{#AppExe}"; Description: "Sumunjang 실행"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
@@ -148,11 +150,14 @@ const
   RemoteKey = 'SOFTWARE\SumunjangTerm\Service';
   WebView2Key = 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{052744E9-6555-4648-83ED-A3932053685B}_is1';
 
 var
   FirstInstall: Boolean;
   ServiceUpdateMode: Boolean;
   RemoteWasRunning: Boolean;
+  RemoteReregistered: Boolean;
+  PreviousDir: String;
   ServerPage: TWizardPage;
   ServerEdit: TNewEdit;
   ChannelCombo: TNewComboBox;
@@ -260,6 +265,13 @@ begin
     Result := ExistingRemotePort;
 end;
 
+// 업데이트면 앞서 정한 계정(앱에서 바꾼 계정을 설치한 사용자로 되돌리지 않게), 처음이면 설치한 사용자.
+function GetRemoteOwner(Param: String): String;
+begin
+  if not RegQueryStringValue(HKLM64, RemoteKey, 'Owner', Result) or (Trim(Result) = '') then
+    Result := ExpandConstant('{%USERDOMAIN}\{username}');
+end;
+
 // 파일을 깔기 전에 정한다: 앱이 아직 없으면 처음 설치다.
 // 조용한 설치(일괄 배포)는 명령줄 값(/SERVER= /CHANNEL= /REMOTEPORT=)으로 페이지를 대신한다. 잘못된 값이면 멈춘다.
 function InitializeSetup: Boolean;
@@ -271,6 +283,8 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/SERVICEUPDATE') = 0 then ServiceUpdateMode := True;
   FirstInstall := not ServiceUpdateMode and not FileExists(ExpandConstant('{#UserAppDir}\{#AppExe}'));
+  // 설치가 끝나면 이 값이 새 폴더로 바뀌므로 먼저 읽어 둔다.
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'Inno Setup: App Path', PreviousDir) then PreviousDir := '';
   Result := True;
   ChannelValue := Trim(ExpandConstant('{param:CHANNEL|stable}'));
   if not ChannelValid(ChannelValue) then begin
@@ -299,12 +313,23 @@ begin
   Result := FirstInstall;
 end;
 
-function RemoteHostWanted: Boolean;
+// 예전 폴더에서 {app}으로 옮겨 오는 업데이트인지.
+function MovedFromOldDir: Boolean;
 begin
-  if ServiceUpdateMode then
-    // 다시 등록하면 주인이 SYSTEM으로 바뀐다. 등록은 그대로 두고 DeinitializeSetup이 다시 시작한다.
-    Result := False
-  else if FirstInstall then
+  Result := (PreviousDir <> '') and (CompareText(AddBackslash(PreviousDir), AddBackslash(ExpandConstant('{app}'))) <> 0);
+end;
+
+function RemoteHostWanted: Boolean;
+var
+  Owner: String;
+begin
+  if ServiceUpdateMode then begin
+    // 등록은 그대로 두고 DeinitializeSetup이 다시 시작한다. 폴더를 옮길 때만 새 exe로 다시 등록한다(옛 exe는 지운다).
+    // 등록된 주인을 모르면 GetRemoteOwner가 SYSTEM을 주인으로 삼으므로 하지 않는다.
+    Result := MovedFromOldDir and RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#RemoteService}')
+      and RegQueryStringValue(HKLM64, RemoteKey, 'Owner', Owner) and (Trim(Owner) <> '');
+    RemoteReregistered := Result;
+  end else if FirstInstall then
     Result := WizardIsTaskSelected('remotehost')
   else
     Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#RemoteService}');
@@ -341,7 +366,10 @@ begin
   Exec(ExpandConstant('{sys}\sc.exe'), 'start {#ServiceName}', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // 사용자가 꺼 둔 원격 호스트를 켜지 않는다.
   if RemoteWasRunning then
-    Exec(ExpandConstant('{sys}\sc.exe'), 'start {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{sys}\sc.exe'), 'start {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else if RemoteReregistered then
+    // 새 폴더로 다시 등록하면서 켜졌을 수 있다. 여기서는 {app}이 아직 없을 수 있어 폴더를 비교하지 않는다.
+    Exec(ExpandConstant('{sys}\net.exe'), 'stop {#RemoteService}', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure InitializeWizard;
@@ -427,6 +455,25 @@ begin
       Result := False;
     end;
   end;
+end;
+
+// 예전 폴더에서 옮겨 왔으면 그곳에 남은 이 제품의 파일만 지운다. 서비스는 [Run]에서 새 폴더의 exe로 바뀌었다.
+// KonnaMesh가 아직 그 폴더에 있으면 함께 쓰는 wintun.dll과 제거 프로그램은 남긴다.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Old: String;
+begin
+  if (CurStep <> ssPostInstall) or not MovedFromOldDir then Exit;
+  Old := AddBackslash(PreviousDir);
+  DeleteFile(Old + 'mesh-agent.exe');
+  DeleteFile(Old + 'sumunjang-tailscale.exe');
+  DeleteFile(Old + 'term-cli.exe');
+  if not FileExists(Old + 'konna-agent.exe') then begin
+    DeleteFile(Old + 'wintun.dll');
+    DeleteFile(Old + 'unins000.exe');
+    DeleteFile(Old + 'unins000.dat');
+  end;
+  RemoveDir(PreviousDir);
 end;
 
 // 제거 뒤: 설정·상태·기기 키(%ProgramData%\Sumunjang)를 지울지 묻는다. 조용한 제거면 남긴다.

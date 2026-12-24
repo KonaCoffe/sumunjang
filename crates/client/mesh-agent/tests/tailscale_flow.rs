@@ -9,6 +9,7 @@ use mesh_agent::agent::tailscale::TsOp;
 use mesh_agent::agent::Agent;
 use mesh_agent::config::AgentConfig;
 use mesh_agent::control::{ControlApi, ControlError};
+use mesh_agent::fortinet::Secret;
 use mesh_agent::ipc::{Handler, Request};
 use mesh_agent::secrets::MemorySecretStore;
 use mesh_proto::control::{EndpointUpdate, NetMap, RegisterRequest, RegisterResponse};
@@ -78,7 +79,7 @@ async fn tailscale_login_connect_route_restart_and_remove() {
     assert_eq!(r["items"][0]["connected"], false);
 
     // 연결: 보조 프로그램을 띄운다. 로그인 전에는 대역이 없다.
-    let r = h.handle(ts(TsOp::Connect { name: "home".into() })).await;
+    let r = h.handle(ts(TsOp::Connect { name: "home".into(), auth_key: None })).await;
     assert!(r.ok, "{r:?}");
     assert_eq!(fake.spawns(), 1);
     fake.status(json!({"phase": "needs_login", "auth_url": "https://login.tailscale.com/a/xyz"}));
@@ -125,7 +126,7 @@ async fn tailscale_login_connect_route_restart_and_remove() {
     assert_eq!(PacketInfo::parse(&got).unwrap().dst_port, Some(5000));
 
     // 다시 연결을 눌러도 보조 프로그램을 또 띄우지 않는다.
-    assert!(h.handle(ts(TsOp::Connect { name: "home".into() })).await.ok);
+    assert!(h.handle(ts(TsOp::Connect { name: "home".into(), auth_key: None })).await.ok);
     assert_eq!(fake.spawns(), 1);
 
     // 서비스가 끝났다 다시 시작하면(연결해 둔 상태) 자동으로 다시 연결한다.
@@ -149,7 +150,7 @@ async fn tailscale_login_connect_route_restart_and_remove() {
     assert!(tmp.path().join("tailscale/home.node").exists());
     assert!(h.handle(ts(TsOp::Remove { name: "home".into() })).await.ok);
     assert!(!tmp.path().join("tailscale/home.node").exists());
-    assert!(!h.handle(ts(TsOp::Connect { name: "home".into() })).await.ok);
+    assert!(!h.handle(ts(TsOp::Connect { name: "home".into(), auth_key: None })).await.ok);
     agent2.shutdown().await;
 }
 
@@ -162,7 +163,7 @@ async fn missing_helper_is_reported_and_leaves_no_adapter() {
     let agent = new_agent(tmp.path(), platform.clone(), &fake);
     let h: Arc<dyn Handler> = Arc::new(agent.clone());
     assert!(h.handle(ts(TsOp::Add { name: "home".into(), hostname: None, control_url: None, accept_routes: None })).await.ok);
-    let r = h.handle(ts(TsOp::Connect { name: "home".into() })).await;
+    let r = h.handle(ts(TsOp::Connect { name: "home".into(), auth_key: None })).await;
     assert!(!r.ok, "{r:?}");
     let s = platform.state();
     assert!(s.routes.is_empty());
@@ -197,7 +198,7 @@ async fn user_routes_add_edit_remove_and_apply() {
 
     // 연결하면 규칙이 쓰인다. 직접 보내기 규칙은 엔진 대역의 일부를 뺀다.
     assert!(h.handle(ts(TsOp::Add { name: "home".into(), hostname: None, control_url: None, accept_routes: None })).await.ok);
-    assert!(h.handle(ts(TsOp::Connect { name: "home".into() })).await.ok);
+    assert!(h.handle(ts(TsOp::Connect { name: "home".into(), auth_key: None })).await.ok);
     fake.status(json!({"phase": "running", "addresses": ["100.114.45.115/32"], "routes": ["192.168.100.0/24"]}));
     wait_until("엔진 대역", || has_route(&platform, "192.168.100.0/25")
         || has_route(&platform, "192.168.100.0/24")).await;
@@ -244,4 +245,48 @@ async fn user_routes_add_edit_remove_and_apply() {
     assert_eq!(r["items"], json!([{"prefix": "10.2.0.0/16", "via": "direct", "enabled": false, "active": false}]));
     let r = h.handle(ur(json!({"op": "put", "prefix": "10.2.0.0/16", "via": "direct", "enabled": true}))).await.data.unwrap();
     assert_eq!(r["items"], json!([{"prefix": "10.2.0.0/16", "via": "direct", "enabled": true, "active": true}]));
+}
+
+/// Headscale: 제어 서버를 정한 프로필을 사전 인증 키로 등록한다. 키는 보조 프로그램에 한 번만 가고 디스크에 남지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn headscale_registers_with_a_one_time_key() {
+    const KEY: &str = "hskey-auth-test-0123456789";
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = FakeHelper::new();
+    let agent = new_agent(tmp.path(), FakePlatform::new(), &fake);
+    let h: Arc<dyn Handler> = Arc::new(agent.clone());
+    let add = TsOp::Add { name: "hs".into(), hostname: Some("pc".into()), control_url: Some("https://hs.example.com".into()), accept_routes: None };
+    assert!(h.handle(ts(add)).await.ok);
+    let connect = |key: Option<&str>| ts(TsOp::Connect { name: "hs".into(), auth_key: key.map(|k| Secret(k.into())) });
+    assert!(!h.handle(connect(Some("two words"))).await.ok);
+
+    // 키 없이 연결하면 로그인을 기다린다.
+    assert!(h.handle(connect(None)).await.ok);
+    assert!(!fake.expected_key());
+    fake.status(json!({"phase": "needs_login"}));
+    let mut waiting = false;
+    for _ in 0..200 {
+        let l = h.handle(ts(TsOp::List)).await.data.unwrap();
+        waiting = l["items"][0]["status"]["phase"] == "needs_login";
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(waiting);
+
+    // 그 상태에서 키를 넣으면 다시 띄워 등록한다.
+    assert!(h.handle(connect(Some(KEY))).await.ok);
+    wait_until("인증 키", || !fake.auth_keys().is_empty()).await;
+    assert!(fake.expected_key() && fake.spawns() == 2);
+    assert_eq!(fake.auth_keys(), vec![KEY]);
+
+    // 보조 프로그램이 죽어 다시 뜰 때는 키를 기다리지 않는다.
+    fake.crash();
+    wait_until("다시 띄움", || fake.spawns() == 3).await;
+    assert!(!fake.expected_key());
+    assert_eq!(fake.auth_keys().len(), 1);
+    let file = std::fs::read_to_string(tmp.path().join("tailscale/hs.json")).unwrap();
+    assert!(!file.contains(KEY) && file.contains("https://hs.example.com"));
+    agent.shutdown().await;
 }

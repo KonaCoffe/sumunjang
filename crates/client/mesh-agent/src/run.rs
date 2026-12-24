@@ -68,6 +68,8 @@ pub async fn run_until(shutdown: impl Future<Output = ()>) -> anyhow::Result<()>
     }
     // 연결해 두었던 Tailscale 프로필(로그인은 노드 상태에 남아 있다).
     agent.tailscale_autostart().await;
+    // 자동 연결을 켠 SSL VPN 프로필. 뒤에서 연결한다.
+    agent.vpn_autostart().await;
 
     let updater = crate::updater::default_dir()
         .and_then(|dir| crate::updater::Updater::new(agent.clone(), crate::updater::native(), mesh_update::release_keys(), env!("CARGO_PKG_VERSION"), dir))

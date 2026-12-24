@@ -119,6 +119,10 @@ pub struct Profile {
     pub reconnect_count: u32,
     #[serde(default)]
     pub reconnect_secs: u32,
+    /// 서비스가 시작될 때 저장된 비밀번호로 연결한다. 켜져 있고 `reconnect_count`를 정하지 않았으면 끊겨도 계속 다시 붙는다.
+    /// 저장소의 `set_auto`로만 바뀐다(가져오기는 저장된 값을 지킨다).
+    #[serde(default)]
+    pub auto_connect: bool,
 }
 
 /// 로그인 주소.

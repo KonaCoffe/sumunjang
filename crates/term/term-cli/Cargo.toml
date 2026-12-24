@@ -44,6 +44,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29"
 data-encoding = "2"
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -84,7 +85,6 @@ name = "ftp_serve"
 path = "../tests/ftp_serve.rs"
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile = "3"
 ed25519-dalek = "3"
 tokio = { workspace = true, features = ["net"] }

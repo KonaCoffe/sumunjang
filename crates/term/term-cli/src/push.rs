@@ -24,7 +24,7 @@ use crate::{Env, usage_error};
 
 /// `/SERVICEUPDATE`를 아는 첫 판보다 앞선 마지막 버전. 모르는 설치 파일을 SYSTEM으로 돌리면 앱이 SYSTEM 프로필에
 /// 깔리고 원격 호스트의 주인이 SYSTEM으로 바뀐다.
-const LAST_WITHOUT_SERVICEUPDATE: [u32; 3] = [0, 1, 0];
+const LAST_WITHOUT_SERVICEUPDATE: [u32; 3] = [0, 2, 0];
 
 /// 서버가 명령을 `cmd /c`로 돌리는데 cmd의 명령줄은 8191자까지다.
 const MAX_COMMAND: usize = 8000;
@@ -116,7 +116,8 @@ fn setup_version(name: &str) -> Result<String> {
     };
     let version = format!("{major}.{minor}.{patch}");
     if [*major, *minor, *patch] <= LAST_WITHOUT_SERVICEUPDATE {
-        bail!("{version} 설치 파일은 /SERVICEUPDATE를 모릅니다. 0.1.0보다 높은 버전이 필요합니다");
+        let [a, b, c] = LAST_WITHOUT_SERVICEUPDATE;
+        bail!("{version} 설치 파일은 /SERVICEUPDATE를 모릅니다. {a}.{b}.{c}보다 높은 버전이 필요합니다");
     }
     Ok(version)
 }
@@ -221,9 +222,9 @@ mod tests {
 
     #[test]
     fn takes_only_setups_that_know_the_service_update_mode() {
-        assert_eq!(setup_version("sumunjang-0.2.0-windows-x64-setup.exe").unwrap(), "0.2.0");
+        assert_eq!(setup_version("sumunjang-0.3.0-windows-x64-setup.exe").unwrap(), "0.3.0");
         assert_eq!(setup_version("sumunjang-0.10.0-windows-x64-setup.exe").unwrap(), "0.10.0");
-        for bad in ["0.1.0", "0.0.9", "0.2", "0.2.0.1", "0.2.x", "0.2.0'"] {
+        for bad in ["0.2.0", "0.1.9", "0.3", "0.3.0.1", "0.3.x", "0.3.0'"] {
             assert!(setup_version(&format!("sumunjang-{bad}-windows-x64-setup.exe")).is_err(), "{bad}");
         }
         assert!(setup_version("setup.exe").is_err());

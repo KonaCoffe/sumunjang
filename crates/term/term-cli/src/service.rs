@@ -23,8 +23,14 @@ struct InstallArgs {
     #[arg(long, default_value_t = 7001)]
     agent_port: u16,
     /// the first line of this file is a separate password for the desktop tunnel, kept only as a salted hash
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["password_stdin", "windows_password"])]
     password_file: Option<PathBuf>,
+    /// like --password-file, but the line comes from stdin, so it never touches the disk
+    #[arg(long, conflicts_with = "windows_password")]
+    password_stdin: bool,
+    /// forget a separate password set earlier and check the Windows password again
+    #[arg(long)]
+    windows_password: bool,
 }
 
 #[derive(Parser, Debug)]
@@ -54,15 +60,23 @@ fn valid_owner(owner: &str) -> bool {
 
 fn read_password(path: &std::path::Path) -> Result<String> {
     let text = std::fs::read_to_string(path).map_err(|e| anyhow!("{}: {e}", path.display()))?;
-    let password = text.lines().next().unwrap_or("").to_owned();
-    if password.is_empty() {
-        bail!("{} has no password on its first line", path.display());
-    }
-    Ok(password)
+    first_line(&text).ok_or_else(|| anyhow!("{} has no password on its first line", path.display()))
 }
 
-const USAGE: &str = "usage: term-cli service install --owner USER [--port N] [--agent-port N] [--password-file PATH]\n       \
-    term-cli service uninstall|start|stop|status\n       \
+#[cfg_attr(not(windows), allow(dead_code))]
+fn first_line(text: &str) -> Option<String> {
+    text.lines().next().filter(|l| !l.is_empty()).map(str::to_owned)
+}
+
+/// Whether two owner names mean the same account: Windows ignores case, and a bare name is a local account.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn same_owner(a: &str, b: &str) -> bool {
+    let bare = |s: &str| s.trim().trim_start_matches(".\\").to_lowercase();
+    bare(a) == bare(b)
+}
+
+const USAGE: &str = "usage: term-cli service install --owner USER [--port N] [--agent-port N] [--password-file PATH|--password-stdin|--windows-password]\n       \
+    term-cli service uninstall|start|stop|status|config\n       \
     term-cli service run [--console --owner USER [--port N] [--agent-port N] [--password-file PATH]]";
 
 pub fn service(env: &mut Env, args: &[String]) -> Result<()> {
@@ -110,6 +124,7 @@ mod imp {
     pub fn dispatch(env: &mut Env, sub: &str, rest: &[String]) -> Result<()> {
         match sub {
             "status" => status(env),
+            "config" => config(env),
             "install" => install(env, parse(rest)?),
             "uninstall" => uninstall(),
             "start" => elevated().and_then(|()| Ok(winsvc::start()?)),
@@ -137,6 +152,25 @@ mod imp {
         writeln!(env.stdout, "{text}")?;
         env.stdout.flush()?;
         std::process::exit(code)
+    }
+
+    /// The registered settings as one JSON line, without the password hash. The key is readable by administrators only.
+    fn config(env: &mut Env) -> Result<()> {
+        let s = registry_settings()?;
+        writeln!(env.stdout, "{}", serde_json::json!({ "owner": s.owner, "port": s.port, "has_password": s.hash.is_some() }))?;
+        Ok(())
+    }
+
+    /// The service binds only after `install` has returned, so a taken port would look like success. The port this
+    /// service is already registered on is not checked: it may hold it itself, and an update must not stop half way.
+    fn check_port(port: u16) -> Result<()> {
+        let ours = winsvc::state()? != State::NotInstalled && registry_settings().is_ok_and(|s| s.port == port);
+        if ours {
+            return Ok(());
+        }
+        std::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port))
+            .map(drop)
+            .map_err(|e| anyhow!("port {port} is not free: {e}"))
     }
 
     fn netsh(args: &[&str]) -> Result<bool> {
@@ -169,15 +203,32 @@ mod imp {
         if a.port == 0 || a.agent_port == 0 {
             bail!("ports run from 1 to 65535");
         }
-        let hash = match &a.password_file {
-            Some(path) => Some(PasswordHash::new(&read_password(path)?).map_err(|e| anyhow!(e))?.to_bytes()),
+        let password = match &a.password_file {
+            Some(path) => Some(read_password(path)?),
+            None if a.password_stdin => {
+                let mut text = String::new();
+                std::io::stdin().read_line(&mut text)?;
+                Some(first_line(&text).ok_or_else(|| anyhow!("there is no password on stdin"))?)
+            }
             None => None,
         };
+        let hash = match &password {
+            Some(p) => Some(PasswordHash::new(p).map_err(|e| anyhow!(e))?.to_bytes()),
+            None => None,
+        };
+        check_port(a.port)?;
         // Installing again (an update, a new port) keeps a dedicated password set earlier. Dropping it would leave a
         // PC whose account has no Windows password reachable by nobody, since blank passwords are refused.
-        let kept = match &hash {
-            Some(_) => None,
-            None => Key::open().ok().and_then(|k| k.get_bytes("PasswordHash").ok()).filter(|h| !h.is_empty()),
+        let kept = if hash.is_some() || a.windows_password {
+            None
+        } else {
+            let old = Key::open().ok();
+            let kept = old.as_ref().and_then(|k| k.get_bytes("PasswordHash").ok()).filter(|h| !h.is_empty());
+            // The old password was given out for the old account; it must not open another one.
+            if kept.is_some() && old.and_then(|k| k.get_str("Owner").ok()).is_some_and(|o| !same_owner(&o, &a.owner)) {
+                bail!("the account changed: give a new password or --windows-password");
+            }
+            kept
         };
         let key = Key::create()?;
         key.set_str("Owner", a.owner.trim())?;
@@ -185,7 +236,7 @@ mod imp {
         key.set_dword("AgentPort", a.agent_port.into())?;
         // An empty value means "check the Windows password".
         let stored = hash.or(kept);
-        if stored.is_some() && a.password_file.is_none() {
+        if stored.is_some() && password.is_none() {
             line("service", "kept the dedicated password set earlier");
         }
         key.set_bytes("PasswordHash", stored.as_deref().unwrap_or(&[]))?;
@@ -437,6 +488,9 @@ mod tests {
         assert_eq!((a.port, a.agent_port), (2222, 7001));
         assert!(a.password_file.is_none());
         assert!(parse::<InstallArgs>(&args(&["--owner", "me", "--port", "70000"])).is_err());
+        assert!(parse::<InstallArgs>(&args(&["--owner", "me", "--password-stdin"])).unwrap().password_stdin);
+        assert!(parse::<InstallArgs>(&args(&["--owner", "me", "--password-stdin", "--windows-password"])).is_err());
+        assert!(parse::<InstallArgs>(&args(&["--owner", "me", "--password-file", "x", "--windows-password"])).is_err());
     }
 
     #[test]
@@ -449,6 +503,12 @@ mod tests {
     fn owners_are_plain_names() {
         assert!(valid_owner("me") && valid_owner(r"PC\me"));
         assert!(!valid_owner("") && !valid_owner("  ") && !valid_owner("a\nb"));
+    }
+
+    #[test]
+    fn owners_compare_like_windows_does() {
+        assert!(same_owner(r"PC\Me", r"pc\me") && same_owner(r".\me", "ME"));
+        assert!(!same_owner(r"PC\me", r"PC\you") && !same_owner(r"CORP\me", "me"));
     }
 
     #[test]
