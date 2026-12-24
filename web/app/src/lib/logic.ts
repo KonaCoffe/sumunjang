@@ -1,6 +1,6 @@
 // 화면 없이 시험할 수 있는 순수 함수. 상태 표시, 트리 변환, RDP 프레임·입력 변환.
 import type { BadgeKind, TreeNode } from '@sumunjang/ui-shared';
-import type { AgentStatus, MonitorInfo, Node, ProtocolInfo, RdpInput, StatusEvent, TreeView } from './types';
+import type { AgentStatus, MonitorInfo, Node, ProtocolInfo, RdpInput, StatusEvent, TreeView, AppInfo } from './types';
 
 // ---------- 연결 상태 ----------
 
@@ -45,6 +45,12 @@ export function phaseView(ev: StatusEvent | null): PhaseView {
  */
 export function needsRegistration(ev: StatusEvent | null): boolean {
   return !!ev?.ok && (ev.data?.phase === 'logged_out' || ev.data?.phase === 'needs_login');
+}
+
+/** 앱에 로그인한 계정과 이 기기를 등록한 계정이 다른가. 한쪽이라도 모르면 다르다고 하지 않는다. */
+export function ownerMismatch(info: Pick<AppInfo, 'signed_in' | 'user_sub'> | null, ev: StatusEvent | null): boolean {
+  const owner = ev?.ok ? ev.data?.owner_sub : null;
+  return !!info?.signed_in && !!info.user_sub && !!owner && owner !== info.user_sub;
 }
 
 /** 앱의 로그인 토큰을 갱신할 수 없을 때 Rust(commands.rs `access_token`)가 돌려주는 오류 문구. */

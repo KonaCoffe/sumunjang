@@ -21,6 +21,8 @@ export interface AppInfo {
   settings: Settings;
   signed_in: boolean;
   user: string;
+  /** 앱에 로그인한 사용자의 SSO sub. */
+  user_sub: string;
   os: 'macos' | 'windows' | 'other';
   device_name_suggestion: string;
   vault_error: string | null;
@@ -127,6 +129,8 @@ export interface AgentStatus {
   last_error: string | null;
   /** last_error가 생긴 때(Unix 초). 이 필드가 없는 예전 agent도 있다. */
   last_error_at?: number | null;
+  /** 이 기기를 등록한 사용자의 SSO sub. 맵을 받기 전이거나 예전 agent면 없다. */
+  owner_sub?: string | null;
   remote_sessions?: RemoteSession[];
   engine: {
     egress?: { entries?: EgressEntry[] };

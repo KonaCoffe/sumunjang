@@ -31,6 +31,8 @@ export function mockBackend(): Backend {
     name: settings.device_name,
     addresses: settings.onboarded ? ['100.64.0.12/32'] : [],
     last_error: null,
+    // ?mismatch면 다른 계정으로 등록된 기기를 흉내 낸다.
+    owner_sub: new URLSearchParams(location.search).has('mismatch') ? 'admin' : 'han',
     engine: {
       egress: {
         entries: [
@@ -300,6 +302,7 @@ export function mockBackend(): Backend {
       settings: structuredClone(settings),
       signed_in: signedIn,
       user: signedIn ? '한솔' : '',
+      user_sub: signedIn ? 'han' : '',
       os: /Mac/.test(navigator.platform) ? 'macos' : 'windows',
       device_name_suggestion: 'han-mbp',
       vault_error: null,
@@ -337,7 +340,7 @@ export function mockBackend(): Backend {
       await sleep(600);
       settings.device_name = a.name;
       settings.onboarded = true;
-      status = { ...status, phase: 'connected', name: a.name, device_id: 'dev_01', addresses: ['100.64.0.12/32'] };
+      status = { ...status, phase: 'connected', name: a.name, owner_sub: 'han', device_id: 'dev_01', addresses: ['100.64.0.12/32'] };
       emit();
       return status;
     },

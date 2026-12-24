@@ -92,6 +92,8 @@ pub struct AppInfo {
     settings: Settings,
     signed_in: bool,
     user: String,
+    /// 앱에 로그인한 사용자의 SSO `sub`. 기기를 등록한 사용자(agent 상태의 `owner_sub`)와 견준다.
+    user_sub: String,
     os: &'static str,
     device_name_suggestion: String,
     vault_error: Option<String>,
@@ -105,17 +107,21 @@ pub struct AppInfo {
 #[tauri::command]
 async fn app_info(state: State<'_, AppState>) -> CmdResult<AppInfo> {
     let settings = state.settings.read().unwrap().clone();
-    let (signed_in, user) = match state.vault() {
+    let (signed_in, user, user_sub) = match state.vault() {
         Ok(v) => match mesh_vault::load_json::<sso::SsoSession>(v, sso::VAULT_KEY) {
-            Ok(Some(s)) if s.server_url == settings.server_url => (true, s.display_name()),
-            _ => (false, String::new()),
+            Ok(Some(s)) if s.server_url == settings.server_url => {
+                let sub = s.user["sub"].as_str().unwrap_or_default().to_owned();
+                (true, s.display_name(), sub)
+            }
+            _ => (false, String::new(), String::new()),
         },
-        Err(_) => (false, String::new()),
+        Err(_) => (false, String::new(), String::new()),
     };
     Ok(AppInfo {
         settings,
         signed_in,
         user,
+        user_sub,
         os: crate::os::os_name(),
         device_name_suggestion: settings::suggest_device_name(&crate::os::hostname()),
         vault_error: state.vault().err(),

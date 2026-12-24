@@ -20,6 +20,7 @@ import {
   remoteHostProblems,
   asksPcPassword,
   needsAccount,
+  ownerMismatch,
   splitManaged,
   remotePoint,
   stripDefaults,
@@ -256,5 +257,18 @@ describe('내 장비', () => {
     expect(needsAccount(pc('m:a', 'han'), 'sumunjang')).toBe(false);
     expect(needsAccount(pc('m:a'), 'external')).toBe(false);
     expect(needsAccount(pc('a'), 'sumunjang')).toBe(false);
+  });
+});
+
+describe('기기를 등록한 계정', () => {
+  const ev = (owner_sub?: string | null) => ({ ok: true, data: status({ owner_sub }), error: null });
+  it('둘 다 알고 다를 때만 다르다고 한다', () => {
+    const me = { signed_in: true, user_sub: 'thhan' };
+    expect(ownerMismatch(me, ev('admin'))).toBe(true);
+    expect(ownerMismatch(me, ev('thhan'))).toBe(false);
+    expect(ownerMismatch(me, ev(null))).toBe(false);
+    expect(ownerMismatch(me, ev())).toBe(false);
+    expect(ownerMismatch({ signed_in: false, user_sub: '' }, ev('admin'))).toBe(false);
+    expect(ownerMismatch(me, null)).toBe(false);
   });
 });
