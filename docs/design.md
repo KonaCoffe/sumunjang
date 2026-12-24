@@ -368,6 +368,7 @@ sequenceDiagram
 | `GET /api/v1/me/desk` | 내가 접속할 수 있는 원격 데스크톱 대상(기기, 메시 IP, 수단: Sumunjang Remote/RDP/VNC) |
 | `GET`·`PUT /api/v1/me/prefs/{kind}` | 사용자별 개인 설정(`mesh-prefs`). `kind`: `term_connections`(개인 원격접속 연결), `vpn_profiles`(VPN 프로필 설정), `routes`(내 라우팅 규칙). SSO access token으로 부르고, 비활성 사용자는 403. 쓰기는 `base_revision`이 지금 판과 같을 때만(다르면 409와 지금 문서). 비밀처럼 보이는 키(password, secret, private_key, token 등)에 값이 있으면 400. 문서 하나 256 KiB까지 |
 | `GET /api/v1/updates/{os}/{channel}` | 서명된 업데이트 정보 |
+| `POST /api/v1/mesh/update` | 기기의 버전·업데이트 상태 보고 → 지금 따라야 할 배포 |
 | `GET /api/v1/events` (SSE) | 카탈로그와 정책 변경 알림 |
 
 ---
@@ -513,7 +514,7 @@ sequenceDiagram
 - **자체 업데이트**
   - 서명을 확인한 뒤 업데이트한다. Ed25519 서명(`term-remote/src/update.rs`와 같은 방식)이다.
   - 형식 `mesh_proto::update`, 서버 `GET /api/v1/updates/{os}/{channel}`(서명된 파일을 그대로 줌, 서버에 키 없음), 클라이언트 확인 `mesh-update`(내장 키 없으면 거부), 서명 도구 `mesh-update-sign`.
-  - 서비스와 앱을 함께 업데이트한다. 설치 실행과 `mesh-agent` 연결, Windows 사용자 영역 앱의 업데이트 방식은 남았다.
+  - 서비스와 앱을 함께 업데이트한다. 관리자가 콘솔에서 배포를 시작하면 `NetMap.update`로 신호가 가고 `mesh-agent`가 확인·설치한다([installer.md](installer.md) 4.4). 신호는 방아쇠일 뿐이고 믿는 근거는 서명이다.
 
 ### 4.8 macOS 공백
 
@@ -604,7 +605,7 @@ sumunjang/
 | 리스너 분리·ACME (`mesh-edge`) | `apps/sumunjang-server/tests/edge.rs`, 가짜 ACME CA | 실제 ACME 발급 |
 | Tailscale 호환 (`mesh-ts-compat`) | 3.8 | 실제 Tailscale 앱·CLI 접속과 데이터 경로 |
 | 표준 WireGuard, 사내 SSL VPN 엔진 | 가짜 게이트웨이 시험 | 실제 서버·장비 연결([client-agent.md](client-agent.md)) |
-| 설치 파일·업데이트 | macOS `.pkg` 생성·내용 확인 | Windows 빌드, 서명·공증, 업데이트 설치 실행([installer.md](installer.md)) |
+| 설치 파일·업데이트 | macOS `.pkg` 생성·내용 확인 | Windows 빌드, 서명·공증, 중앙 배포의 실제 기기 확인([installer.md](installer.md)) |
 | CI | `rust`·`term`·`web` 워크플로([ci.md](ci.md)) | — |
 
 **후속 과제: 사용자용 SSO 화면을 Svelte로 옮기기.** `/sso/login`·`/sso/portal`·`/sso/consent`·`/sso/device`·`/sso/forgot`·`/sso/reset`은 React 묶음(`web/sso` → `sso_ui.html`)이 그린다.

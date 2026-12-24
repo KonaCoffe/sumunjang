@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use mesh_proto::control::{error_codes, ApiError, EndpointUpdate, NetMap, RegisterRequest, RegisterResponse};
 use mesh_proto::paths;
+use mesh_proto::update::{UpdateReply, UpdateReport};
 use std::time::Duration;
 
 #[derive(Debug, Clone, thiserror::Error)]
@@ -48,6 +49,10 @@ pub trait ControlApi: Send + Sync {
     /// 바뀐 것이 없으면 `Ok(None)`(204).
     async fn map(&self, device_token: &str, since: u64, timeout_secs: u32) -> Result<Option<NetMap>, ControlError>;
     async fn endpoints(&self, device_token: &str, update: &EndpointUpdate) -> Result<(), ControlError>;
+    /// 업데이트 상태를 보고하고 지금 따라야 할 배포를 받는다. 이 기능이 없는 서버면 배포도 없다.
+    async fn report_update(&self, _device_token: &str, _report: &UpdateReport) -> Result<UpdateReply, ControlError> {
+        Ok(UpdateReply::default())
+    }
     async fn logout(&self, device_token: &str) -> Result<(), ControlError>;
 }
 
@@ -135,6 +140,22 @@ impl ControlApi for HttpControl {
             .await
             .map_err(transport)?;
         Self::check(resp).await.map(|_| ())
+    }
+
+    async fn report_update(&self, device_token: &str, report: &UpdateReport) -> Result<UpdateReply, ControlError> {
+        let resp = self
+            .http
+            .post(format!("{}{}", self.base, paths::UPDATE))
+            .bearer_auth(device_token)
+            .timeout(Duration::from_secs(15))
+            .json(report)
+            .send()
+            .await
+            .map_err(transport)?;
+        if matches!(resp.status().as_u16(), 404 | 405) {
+            return Ok(UpdateReply::default()); // 이 기능이 없는 옛 서버
+        }
+        Self::check(resp).await?.json().await.map_err(transport)
     }
 
     async fn logout(&self, device_token: &str) -> Result<(), ControlError> {

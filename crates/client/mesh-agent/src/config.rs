@@ -38,6 +38,8 @@ pub struct AgentConfig {
     pub tailscale_helper: Option<PathBuf>,
     /// 자체 업데이트 채널(`GET /api/v1/updates/{os}/{channel}`). 설치 때 정한다(`mesh-agent configure`).
     pub update_channel: String,
+    /// 중앙 배포 신호를 받으면 스스로 업데이트한다. 끄면 신호를 받아도 설치하지 않고 서버에 그렇게 알린다.
+    pub auto_update: bool,
 }
 
 /// 업데이트 채널 기본값.
@@ -74,6 +76,7 @@ impl Default for AgentConfig {
             gateway_wan: None,
             tailscale_helper: None,
             update_channel: DEFAULT_UPDATE_CHANNEL.into(),
+            auto_update: true,
         }
     }
 }

@@ -39,7 +39,8 @@ OS 네트워크 설정을 바꾸는 곳은 `mesh_agent::agent::reconcile` 하나
 | `auto_connect` | `true` | 서비스 시작 때 등록돼 있으면 연결 |
 | `gateway_wan` | 없음 | Linux 출구 노드에서 SNAT로 내보낼 바깥 인터페이스(예: `eth0`). 없으면 어댑터가 아닌 모든 인터페이스 |
 | `tailscale_helper` | 없음 | Tailscale 보조 프로그램 경로. 없으면 agent 실행 파일 옆의 `sumunjang-tailscale`(15장) |
-| `update_channel` | `"stable"` | 자체 업데이트 채널(영문 소문자·숫자·하이픈 1~32자). 설치 때 정한다. 업데이트 확인은 아직 연결하지 않았다([installer.md](installer.md) 4.4) |
+| `update_channel` | `"stable"` | 자체 업데이트 채널(영문 소문자·숫자·하이픈 1~32자). 설치 때 정한다 |
+| `auto_update` | `true` | 중앙 배포 신호를 받으면 스스로 업데이트한다. `false`면 설치하지 않고 서버에 그렇게 알린다([installer.md](installer.md) 4.4) |
 
 서버 주소와 업데이트 채널은 `mesh-agent configure`로 바꾼다(관리자 권한). 설치 프로그램과 앱의 첫 실행 화면이 이 명령을 부른다.
 파일에 있던 다른 항목은 그대로 두고, 값을 검사한 뒤 원자적으로 쓴다. 실행 중인 서비스는 다시 시작해야 새 값을 쓴다.
@@ -285,7 +286,7 @@ sudo mesh-agent ctl disconnect             # 테이블·경로·DNS가 사라지
 - 재로그인이 필요할 때(`needs_login`) 마지막 맵으로 엔진이 계속 돈다. 자동으로 끊을지 정책이 필요하다.
 - 등록 토큰(5분 1회용) 흐름, 서버 서명 메시지 검증, HTTP/2 스트림(서버도 아직 long-poll).
 - macOS `os_version`.
-- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 자체 업데이트의 설치 실행과 `mesh-agent` 연결도 남았다(installer.md 4.4).
+- 설치 파일([installer.md](installer.md)): 인증서가 없어 서명·공증은 자리만 있고, Windows 설치 파일은 Windows에서 빌드 확인이 남았다. 중앙 배포는 실제 기기에서 끝까지 올려 보는 확인이 남았다(installer.md 4.5).
 
 ## 11. FortiGate SSL VPN 엔진
 
